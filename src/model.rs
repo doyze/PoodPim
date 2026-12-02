@@ -97,7 +97,7 @@ pub const TYPHOON_FILES: [(&str, u64, &str); 3] = [
     ("tokens-typhoon.txt", 23_004, "7683c26eef3cc60a7cf0fe32e205530c081fb0a3a7d4237f6c401283f3586a57"),
 ];
 #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
-const TYPHOON_URL: &str = "https://github.com/thirawat/PoodPim/releases/download/model-typhoon-1";
+const TYPHOON_URL: &str = "https://github.com/doyze/PoodPim/releases/download/model-typhoon-1";
 
 #[cfg(feature = "desktop")]
 pub use download::{download, download_decoder_int8, remote_sizes};
