@@ -1,6 +1,103 @@
-//! Where the OpenThai ASR model lives, and downloading it from Hugging Face.
+//! Where the speech models live, and downloading them. Two models can be used:
+//! iapp/OpenThai2.0-ASR-Streaming (the default, ~1 GB) and typhoon-ai/typhoon-asr-edge-streaming
+//! (small, ~130 MB), each in its own folder; the user picks one in Settings.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use serde::{Deserialize, Serialize};
+
+/// Which speech model to run on this computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelKind {
+    /// iapp/OpenThai2.0-ASR-Streaming: FastConformer RNN-T, Thai + English, ~1 GB.
+    #[default]
+    OpenThai,
+    /// typhoon-ai/typhoon-asr-edge-streaming: FastConformer TDT, 33 M parameters, Thai, ~130 MB.
+    Typhoon,
+}
+
+impl ModelKind {
+    pub const ALL: [ModelKind; 2] = [ModelKind::OpenThai, ModelKind::Typhoon];
+
+    /// The name in config.json, the Settings page and `$POODPIM_MODEL`.
+    pub fn id(self) -> &'static str {
+        match self {
+            ModelKind::OpenThai => "openthai",
+            ModelKind::Typhoon => "typhoon",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Option<Self> {
+        let s = s.trim().to_ascii_lowercase();
+        Self::ALL.into_iter().find(|k| k.id() == s)
+    }
+
+    /// For people: the status line, Settings.
+    pub fn label(self) -> &'static str {
+        match self {
+            ModelKind::OpenThai => "OpenThai ASR",
+            ModelKind::Typhoon => "Typhoon ASR Edge",
+        }
+    }
+
+    /// What the download weighs, for people (Settings, dialogs).
+    pub fn download_size(self) -> &'static str {
+        match self {
+            ModelKind::OpenThai => "1 GB",
+            ModelKind::Typhoon => "130 MB",
+        }
+    }
+
+    /// The folder under the data folder.
+    fn folder(self) -> &'static str {
+        match self {
+            ModelKind::OpenThai => "openthai-asr",
+            ModelKind::Typhoon => "typhoon-asr",
+        }
+    }
+
+    /// `$POODPIM_MODEL_DIR` (for the selected model), else `<data dir>/poodpim/<folder>`.
+    pub fn dir(self) -> PathBuf {
+        if let Some(d) = std::env::var_os("POODPIM_MODEL_DIR") {
+            return PathBuf::from(d);
+        }
+        app_dir(dirs::data_dir()).join(self.folder())
+    }
+
+    pub fn is_ready(self, dir: &Path) -> bool {
+        match self {
+            ModelKind::OpenThai => REQUIRED.iter().all(|f| dir.join(f).is_file()) && encoder_path(dir).is_some(),
+            ModelKind::Typhoon => TYPHOON_FILES.iter().all(|f| dir.join(f.0).is_file()),
+        }
+    }
+}
+
+/// The model the app uses (from config.json, see `select`); `$POODPIM_MODEL` overrides it.
+static SELECTED: AtomicU8 = AtomicU8::new(0);
+
+pub fn select(kind: ModelKind) {
+    SELECTED.store(kind as u8, Ordering::Relaxed);
+}
+
+pub fn selected() -> ModelKind {
+    if let Some(k) = std::env::var("POODPIM_MODEL").ok().as_deref().and_then(ModelKind::from_id) {
+        return k;
+    }
+    ModelKind::ALL[SELECTED.load(Ordering::Relaxed) as usize]
+}
+
+/// The Typhoon model in ONNX, exported from typhoon_asr_edge_streaming.nemo with
+/// tools/export-typhoon.py (full attention context: PoodPim encodes a whole utterance at once).
+/// (file name, size, SHA-256), all from `TYPHOON_URL`.
+pub const TYPHOON_FILES: [(&str, u64, &str); 3] = [
+    ("encoder-typhoon.onnx", 115_553_555, "1c691c24331e791d232d60cd1686133f079302991705a1129661a35a21ef2c59"),
+    ("decoder_joint-typhoon.onnx", 25_941_828, "f78ace736a00f0ebff3f623783f8ca7b0d09ebabbe5d2cac065d2f56a2f3a29c"),
+    ("tokens-typhoon.txt", 23_004, "7683c26eef3cc60a7cf0fe32e205530c081fb0a3a7d4237f6c401283f3586a57"),
+];
+#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+const TYPHOON_URL: &str = "https://github.com/thirawat/PoodPim/releases/download/model-typhoon-1";
 
 #[cfg(feature = "desktop")]
 pub use download::{download, download_decoder_int8, remote_sizes};
@@ -24,13 +121,10 @@ pub const DECODER_INT8: &str = "decoder_joint.int8.onnx";
 #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
 const RELEASE_URL: &str = "https://github.com/thirawat/PoodPim/releases/download/model-decoder-int8-1";
 
-/// `$POODPIM_MODEL_DIR`, else `<data dir>/poodpim/openthai-asr`
+/// The selected model's folder: `$POODPIM_MODEL_DIR`, else `<data dir>/poodpim/<model>`
 /// (macOS: ~/Library/Application Support, Windows: %APPDATA%).
 pub fn model_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("POODPIM_MODEL_DIR") {
-        return PathBuf::from(d);
-    }
-    app_dir(dirs::data_dir()).join("openthai-asr")
+    selected().dir()
 }
 
 /// `<base>/poodpim`. The app used to be called thocr: on first use, its old folder
@@ -79,8 +173,14 @@ pub fn ensure_dir(dir: &Path) -> Result<Option<PathBuf>, String> {
     Ok(Some(target))
 }
 
+/// The selected model is in `dir`.
 pub fn is_ready(dir: &Path) -> bool {
-    REQUIRED.iter().all(|f| dir.join(f).is_file()) && encoder_path(dir).is_some()
+    selected().is_ready(dir)
+}
+
+/// Which model the files in `dir` are (to load whatever is there, e.g. `$POODPIM_MODEL_DIR`).
+pub fn kind_in(dir: &Path) -> Option<ModelKind> {
+    ModelKind::ALL.into_iter().find(|k| k.is_ready(dir))
 }
 
 /// The encoder graph: the int8 build if present, else full precision (`encoder.onnx`, what
@@ -121,7 +221,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use sha2::{Digest, Sha256};
 
-use super::{DATA_NAME, DECODER_INT8, RELEASE_URL, REPO_URL, ZIP_NAME, is_ready};
+use super::{DATA_NAME, DECODER_INT8, ModelKind, RELEASE_URL, REPO_URL, TYPHOON_FILES, TYPHOON_URL, ZIP_NAME};
 
 /// The files to download, their sizes, SHA-256 and where they are (the pinned revision in
 /// `REPO_URL`, the int8 decoder in PoodPim's release).
@@ -138,11 +238,14 @@ const ATTEMPTS: u32 = 6;
 /// No bytes for this long: the connection is stuck, start a new one (resuming).
 const STALL: Duration = Duration::from_secs(45);
 
-/// Downloads the int8 ONNX model (~1 GB). `progress(done_bytes, total_bytes)` is called as it goes.
+/// Downloads `kind` into `dir`. `progress(done_bytes, total_bytes)` is called as it goes.
 /// An interrupted download carries on where it stopped (also after quitting the app), and
 /// every file is checked against its SHA-256 before it is used.
-pub fn download(dir: &Path, progress: &dyn Fn(u64, u64)) -> Result<()> {
+pub fn download(kind: ModelKind, dir: &Path, progress: &dyn Fn(u64, u64)) -> Result<()> {
     std::fs::create_dir_all(dir)?;
+    if kind == ModelKind::Typhoon {
+        return download_typhoon(dir, progress);
+    }
     let total: u64 = FILES.iter().map(|f| f.1).sum();
     let mut done = 0u64;
     for (f, size, sha, base) in FILES {
@@ -167,8 +270,22 @@ pub fn download(dir: &Path, progress: &dyn Fn(u64, u64)) -> Result<()> {
         std::fs::rename(&tmp, &dest)?;
     }
     std::fs::remove_file(zip_path)?;
-    if !is_ready(dir) {
+    if !kind.is_ready(dir) {
         return Err(anyhow!("model files missing after download in {}", dir.display()));
+    }
+    Ok(())
+}
+
+/// The Typhoon model (~130 MB), from PoodPim's GitHub release.
+fn download_typhoon(dir: &Path, progress: &dyn Fn(u64, u64)) -> Result<()> {
+    let total: u64 = TYPHOON_FILES.iter().map(|f| f.1).sum();
+    let mut done = 0u64;
+    for (f, size, sha) in TYPHOON_FILES {
+        let dest = dir.join(f);
+        if !(dest.is_file() && dest.metadata()?.len() == size) {
+            fetch(TYPHOON_URL, f, &dest, size, sha, &|n| progress(done + n, total))?;
+        }
+        done += size;
     }
     Ok(())
 }
@@ -192,8 +309,11 @@ fn agent() -> ureq::Agent {
 }
 
 /// Remote file sizes, without downloading (for `poodpim download --check`).
-pub fn remote_sizes() -> Result<Vec<(&'static str, u64)>> {
-    FILES.iter().map(|&(f, _, _, base)| Ok((f, remote_size(base, f)?))).collect()
+pub fn remote_sizes(kind: ModelKind) -> Result<Vec<(&'static str, u64)>> {
+    match kind {
+        ModelKind::OpenThai => FILES.iter().map(|&(f, _, _, base)| Ok((f, remote_size(base, f)?))).collect(),
+        ModelKind::Typhoon => TYPHOON_FILES.iter().map(|&(f, _, _)| Ok((f, remote_size(TYPHOON_URL, f)?))).collect(),
+    }
 }
 
 fn remote_size(base: &str, file: &str) -> Result<u64> {

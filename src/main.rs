@@ -69,12 +69,13 @@ fn main() -> Result<()> {
         use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
+    model::select(Config::load().model);
     match args.first().map(String::as_str) {
         None | Some("run") => app::run(),
         Some("transcribe") => transcribe(&args[1..]),
         Some("postprocess") => postprocess(&args[1..]),
         Some("download") if args.get(1).map(String::as_str) == Some("--check") => {
-            for (f, size) in model::remote_sizes()? {
+            for (f, size) in model::remote_sizes(model::selected())? {
                 out!("{f}\t{:.1} MB", size as f64 / 1e6);
             }
             Ok(())
@@ -303,7 +304,7 @@ fn uninstall() -> Result<()> {
     if !platform::confirm("ลบ PoodPim ออกจากเครื่องนี้?\n\nจะลบโปรแกรม การตั้งค่า และการเปิดเองตอนเปิดเครื่อง", "OK", "Cancel") {
         return Ok(());
     }
-    let delete_model = model::is_ready(&model::model_dir())
+    let delete_model = model::ModelKind::ALL.iter().any(|k| k.is_ready(&k.dir()))
         && platform::confirm(
             "ลบโมเดลถอดเสียง (2.4 GB) ด้วยไหม?\n\nกด OK = ลบ, Cancel = เก็บไว้ (ติดตั้งใหม่ภายหลังจะไม่ต้องดาวน์โหลดซ้ำ)",
             "OK",
@@ -325,7 +326,7 @@ fn download() -> Result<()> {
     }
     out!("downloading to {}", dir.display());
     let last = std::cell::Cell::new(0u64);
-    model::download(&dir, &|done, total| {
+    model::download(model::selected(), &dir, &|done, total| {
         let pct = (done * 100).checked_div(total).unwrap_or(0);
         if pct != last.get() {
             last.set(pct);

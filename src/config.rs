@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::model::ModelKind;
 use crate::remote::Server;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -47,6 +48,8 @@ pub struct Config {
     pub microphone: String,
     /// Said "later" to replacing the old full-precision model with the smaller int8 one.
     pub model_upgrade_declined: bool,
+    /// The speech model for Local mode (Settings › โมเดลถอดเสียง).
+    pub model: ModelKind,
 }
 
 impl Default for Config {
@@ -65,6 +68,7 @@ impl Default for Config {
             copy_only: false,
             microphone: String::new(),
             model_upgrade_declined: false,
+            model: ModelKind::default(),
         }
     }
 }

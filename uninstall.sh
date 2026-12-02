@@ -40,8 +40,8 @@ if [ "$YES" != 1 ]; then
 fi
 if [ "$MODEL" = ask ]; then
   MODEL=no
-  if [ -d "$DATA/openthai-asr" ] &&
-    ask "ลบโมเดลถอดเสียง ($(du -sh "$DATA/openthai-asr" | cut -f1)) ด้วยไหม? ถ้าเก็บไว้ ติดตั้งใหม่แล้วไม่ต้องดาวน์โหลดซ้ำ"; then
+  if { [ -d "$DATA/openthai-asr" ] || [ -d "$DATA/typhoon-asr" ]; } &&
+    ask "ลบโมเดลถอดเสียง ($(du -shc "$DATA"/openthai-asr "$DATA"/typhoon-asr 2>/dev/null | tail -1 | cut -f1)) ด้วยไหม? ถ้าเก็บไว้ ติดตั้งใหม่แล้วไม่ต้องดาวน์โหลดซ้ำ"; then
     MODEL=yes
   fi
 fi
@@ -69,8 +69,8 @@ done
 if [ "$MODEL" = yes ]; then
   rm -rf "$DATA" && echo "ลบการตั้งค่าและโมเดลแล้ว"
 elif [ -d "$DATA" ]; then
-  find "$DATA" -mindepth 1 -maxdepth 1 ! -name openthai-asr -exec rm -rf {} +
-  echo "ลบการตั้งค่าแล้ว (เก็บโมเดลไว้ที่ $DATA/openthai-asr)"
+  find "$DATA" -mindepth 1 -maxdepth 1 ! -name openthai-asr ! -name typhoon-asr -exec rm -rf {} +
+  echo "ลบการตั้งค่าแล้ว (เก็บโมเดลไว้ใน $DATA)"
 fi
 rm -rf "$HOME/Library/Logs/PoodPim"
 # Forget the microphone and Accessibility permissions (best effort).

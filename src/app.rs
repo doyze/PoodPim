@@ -405,8 +405,10 @@ pub fn run() -> Result<()> {
             let _ = p.send_event(UserEvent::Menu(e));
         }));
     }
+    let cfg = Config::load();
+    model::select(cfg.model);
     let mut app = App {
-        cfg: Config::load(),
+        cfg,
         state: State::Loading,
         asr: None,
         asleep: false,
@@ -683,7 +685,7 @@ impl App {
 
     fn ready_text(&self) -> String {
         match self.cfg.backend {
-            Backend::Local => "Ready · Local (OpenThai 2.0 ASR)".into(),
+            Backend::Local => format!("Ready · Local ({})", model::selected().label()),
             Backend::Lambda => "Ready · Serverless (AWS Lambda)".into(),
         }
     }
@@ -734,6 +736,27 @@ impl App {
         }
     }
 
+    /// Settings › โมเดลถอดเสียง: use another model in Local mode. The loaded one is freed and
+    /// the new one loaded (or offered for download: the Download button in Settings).
+    fn switch_model(&mut self, kind: model::ModelKind) {
+        if kind == self.cfg.model {
+            return;
+        }
+        if self.busy() {
+            self.settings_toast("รอให้ถอดเสียงหรือดาวน์โหลดเสร็จก่อน");
+            return;
+        }
+        eprintln!("model: {}", kind.id());
+        self.cfg.model = kind;
+        self.cfg.save();
+        model::select(kind);
+        self.asr = None;
+        self.decoder_int8_started = false;
+        if self.cfg.backend == Backend::Local {
+            self.start_backend();
+        }
+    }
+
     /// Asks for the API key only (the server URL is already set).
     fn ask_api_key(&mut self) {
         if self.dialog_open {
@@ -758,10 +781,11 @@ impl App {
         }
         self.dialog_open = true;
         let p = self.proxy.clone();
+        let kind = model::selected();
         std::thread::spawn(move || {
             let yes = platform::confirm(
-                "ยังไม่มีโมเดลถอดเสียงในเครื่องนี้\n\nโหมด Local ต้องดาวน์โหลดโมเดลก่อน ขนาด 1 GB (ครั้งเดียว) \
-                 ระหว่างดาวน์โหลดดูความคืบหน้าได้ในเมนู 🎙\n\nหรือเลือก \"เซิร์ฟเวอร์ของทีม\" ในเมนู 🎙 › Settings… เพื่อถอดเสียงบนเซิร์ฟเวอร์แทน\n\nดาวน์โหลดเลยไหม?",
+                &format!("ยังไม่มีโมเดลถอดเสียง ({}) ในเครื่องนี้\n\nโหมด Local ต้องดาวน์โหลดโมเดลก่อน ขนาด {} (ครั้งเดียว) \
+                 ระหว่างดาวน์โหลดดูความคืบหน้าได้ในเมนู 🎙\n\nหรือเลือก \"เซิร์ฟเวอร์ของทีม\" ในเมนู 🎙 › Settings… เพื่อถอดเสียงบนเซิร์ฟเวอร์แทน\n\nดาวน์โหลดเลยไหม?", kind.label(), kind.download_size()),
                 "ดาวน์โหลด",
                 "ไว้ทีหลัง",
             );
@@ -813,7 +837,7 @@ impl App {
             return;
         }
         self.state = State::Loading;
-        self.status_text = "Loading OpenThai ASR…".into();
+        self.status_text = format!("Loading {}…", model::selected().label());
         let (p, generation) = (self.proxy.clone(), self.load_gen);
         std::thread::spawn(move || {
             let t = Instant::now();
@@ -830,9 +854,10 @@ impl App {
         self.state = State::Downloading;
         self.status_text = "Downloading model…".into();
         let p = self.proxy.clone();
+        let kind = model::selected();
         std::thread::spawn(move || {
             let last = std::cell::Cell::new(Instant::now());
-            let r = model::download(&model::model_dir(), &|done, total| {
+            let r = model::download(kind, &kind.dir(), &|done, total| {
                 if last.get().elapsed() > Duration::from_millis(500) {
                     last.set(Instant::now());
                     let _ = p.send_event(UserEvent::Download(done, total));
@@ -897,7 +922,11 @@ impl App {
                 self.start_backend();
             }
             UserEvent::Download(done, total) => {
-                self.status_text = format!("Downloading model… {:.1} / {:.1} GB", done as f64 / 1e9, total as f64 / 1e9);
+                self.status_text = if total < 1_000_000_000 {
+                    format!("Downloading model… {:.0} / {:.0} MB", done as f64 / 1e6, total as f64 / 1e6)
+                } else {
+                    format!("Downloading model… {:.1} / {:.1} GB", done as f64 / 1e9, total as f64 / 1e9)
+                };
             }
             UserEvent::DownloadDone(Ok(())) => self.start_backend(),
             UserEvent::Warmed(r) => {
@@ -1134,7 +1163,7 @@ impl App {
                 let p = self.proxy.clone();
                 std::thread::spawn(move || {
                     let last = std::cell::Cell::new(Instant::now());
-                    let r = model::download(&model::model_dir(), &|done, total| {
+                    let r = model::download(model::ModelKind::OpenThai, &model::model_dir(), &|done, total| {
                         if last.get().elapsed() > Duration::from_millis(500) {
                             last.set(Instant::now());
                             let _ = p.send_event(UserEvent::ModelUpgradeProgress(done, total));
@@ -1236,7 +1265,11 @@ impl App {
     /// the model is loaded again with it once the user isn't recording.
     fn fetch_decoder_int8(&mut self) {
         let dir = model::model_dir();
-        if self.decoder_int8_started || dir.join(model::DECODER_INT8).is_file() || model::is_fp32_only(&dir) {
+        if model::selected() != model::ModelKind::OpenThai
+            || self.decoder_int8_started
+            || dir.join(model::DECODER_INT8).is_file()
+            || model::is_fp32_only(&dir)
+        {
             return;
         }
         self.decoder_int8_started = true;
@@ -1381,7 +1414,7 @@ impl App {
             return;
         }
         self.dialog_open = true;
-        let has_model = model::is_ready(&model::model_dir());
+        let has_model = model::ModelKind::ALL.iter().any(|k| k.is_ready(&k.dir()));
         let p = self.proxy.clone();
         std::thread::spawn(move || {
             let answer = platform::confirm(
@@ -2199,6 +2232,14 @@ impl App {
             "correctionsCount": self.corrections_count,
             "talkKey": TALK_KEY_LABEL,
             "needsModel": self.cfg.backend == Backend::Local && self.state == State::NeedsModel,
+            "model": model::selected().id(),
+            "models": model::ModelKind::ALL.iter().map(|k| serde_json::json!({
+                "id": k.id(),
+                "label": k.label(),
+                "size": k.download_size(),
+                "ready": k.is_ready(&k.dir()),
+            })).collect::<Vec<_>>(),
+            "downloading": self.state == State::Downloading,
             "needsPermission": self.needs_permission,
             "updates": update::supported(),
         })
@@ -2332,6 +2373,11 @@ impl App {
                 }
             }
             "download" => self.start_download(),
+            "model" => {
+                if let Some(kind) = model::ModelKind::from_id(&text("value")) {
+                    self.switch_model(kind);
+                }
+            }
             "update" => self.check_update(),
             "uninstall" => self.ask_uninstall(),
             _ => {}

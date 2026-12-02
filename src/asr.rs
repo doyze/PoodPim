@@ -1,4 +1,5 @@
-//! iapp/OpenThai2.0-ASR-Streaming (ONNX): FastConformer encoder + greedy RNN-T decode.
+//! The speech models in ONNX: iapp/OpenThai2.0-ASR-Streaming (FastConformer + RNN-T) and
+//! typhoon-ai/typhoon-asr-edge-streaming (FastConformer + TDT, see `Spec`).
 //! The whole utterance is encoded at once, which suits push-to-talk dictation.
 
 use std::path::Path;
@@ -8,14 +9,89 @@ use ort::session::Session;
 use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel};
 use ort::value::{Tensor, TensorRef};
 
-use crate::features::{N_MELS, SAMPLE_RATE, log_mel};
+use crate::features::{SAMPLE_RATE, log_mel, normalize_per_feature};
 use crate::hotwords::Hotwords;
+use crate::model::ModelKind;
 
 const PROMPT_THAI: i64 = 32;
 const PROMPT_THAI_ENGLISH: i64 = 63;
-const ENC_DIM: usize = 1024;
-const STATE_LEN: usize = 2 * 640; // [2, 1, 640]
 const MAX_SYMBOLS_PER_FRAME: usize = 10;
+
+/// What differs between the models.
+struct Spec {
+    encoder: &'static str,
+    decoder: &'static str,
+    tokens: &'static str,
+    n_mels: usize,
+    /// Mel bands normalised per utterance (NeMo `normalize: per_feature`).
+    normalize: bool,
+    /// The encoder's output size per 80 ms frame.
+    enc_dim: usize,
+    /// The encoder takes a language prompt (`prompt_index`: Thai, or Thai + English).
+    prompt: bool,
+    /// The encoder's output names (frames, lengths), and whether frames are [B, T, D]
+    /// (else NeMo's [B, D, T]).
+    enc_out: (&'static str, &'static str),
+    time_major: bool,
+    /// The prediction network's LSTM: layers x hidden (input_states_1/2 are [layers, B, hidden]).
+    pred_layers: usize,
+    pred_hidden: usize,
+    /// TDT: the joint also scores how many frames to move on by (these), after the vocabulary
+    /// and blank. Empty for an RNN-T.
+    durations: &'static [usize],
+    /// Beam search with the user's vocabulary (tuned for OpenThai only).
+    beam: bool,
+    /// Added to the blank's score in greedy decoding: (under 2 s of audio, longer).
+    blank_bias: (f32, f32),
+}
+
+const OPENTHAI: Spec = Spec {
+    encoder: "",
+    decoder: "",
+    tokens: "tokens.txt",
+    n_mels: 128,
+    normalize: false,
+    enc_dim: 1024,
+    prompt: true,
+    enc_out: ("encoded", "encoded_length"),
+    time_major: true,
+    pred_layers: 2,
+    pred_hidden: 640,
+    durations: &[],
+    beam: true,
+    blank_bias: (-2.5, -1.0),
+};
+
+/// Exported by tools/export-typhoon.py with NeMo's own ONNX export.
+const TYPHOON: Spec = Spec {
+    encoder: "encoder-typhoon.onnx",
+    decoder: "decoder_joint-typhoon.onnx",
+    tokens: "tokens-typhoon.txt",
+    n_mels: 80,
+    normalize: true,
+    enc_dim: 256,
+    prompt: false,
+    enc_out: ("outputs", "encoded_lengths"),
+    time_major: false,
+    pred_layers: 1,
+    pred_hidden: 640,
+    durations: &[0, 1, 2, 3, 4],
+    beam: false,
+    blank_bias: (0.0, 0.0),
+};
+
+impl Spec {
+    fn of(kind: ModelKind) -> &'static Spec {
+        match kind {
+            ModelKind::OpenThai => &OPENTHAI,
+            ModelKind::Typhoon => &TYPHOON,
+        }
+    }
+
+    const fn state_len(&self) -> usize {
+        self.pred_layers * self.pred_hidden
+    }
+}
 /// Default for `pause_frames` (80 ms each), tuned on tools/asr-eval (see docs/how-it-works.md).
 const PAUSE_FRAMES: u32 = 8;
 
@@ -93,15 +169,16 @@ fn starts_thai_word(c: char) -> bool {
 }
 
 /// One decoder step on silence, to check that the decoder runs on this machine.
-fn decoder_step(decoder: &mut Session) -> Result<()> {
-    let frame = vec![0.0f32; ENC_DIM];
-    let state = vec![0.0f32; STATE_LEN];
+fn decoder_step(decoder: &mut Session, spec: &Spec) -> Result<()> {
+    let frame = vec![0.0f32; spec.enc_dim];
+    let state = vec![0.0f32; spec.state_len()];
+    let st = [spec.pred_layers, 1, spec.pred_hidden];
     let res = decoder.run(ort::inputs![
-        "encoder_outputs" => TensorRef::from_array_view(([1usize, ENC_DIM, 1], &frame[..]))?,
+        "encoder_outputs" => TensorRef::from_array_view(([1usize, spec.enc_dim, 1], &frame[..]))?,
         "targets" => TensorRef::from_array_view(([1usize, 1], &[0i32][..]))?,
         "target_length" => TensorRef::from_array_view(([1usize], &[1i32][..]))?,
-        "input_states_1" => TensorRef::from_array_view(([2usize, 1, 640], &state[..]))?,
-        "input_states_2" => TensorRef::from_array_view(([2usize, 1, 640], &state[..]))?,
+        "input_states_1" => TensorRef::from_array_view((st, &state[..]))?,
+        "input_states_2" => TensorRef::from_array_view((st, &state[..]))?,
     ])?;
     let (_, scores) = res["outputs"].try_extract_tensor::<f32>()?;
     if scores.is_empty() || scores.iter().any(|v| !v.is_finite()) {
@@ -153,10 +230,14 @@ fn environment() -> Result<std::sync::Arc<ort::environment::Environment>> {
 
 pub struct OpenThaiAsr {
     _env: std::sync::Arc<ort::environment::Environment>,
+    kind: ModelKind,
+    spec: &'static Spec,
     encoder: Session,
     decoder: Session,
     tokens: Vec<String>,
     blank: usize,
+    /// Scores per decoder output: vocabulary + blank (+ TDT durations).
+    stride: usize,
     /// Beam search settings (tuned on tools/asr-eval; env overrides for tuning only).
     beam: usize,
     bonus: f32,
@@ -170,9 +251,16 @@ impl OpenThaiAsr {
         Self::load_with(dir, true)
     }
 
+    /// Which model this is.
+    pub fn kind(&self) -> ModelKind {
+        self.kind
+    }
+
     /// `warm_up`: run the model twice on noise so the first real dictation is fast. Not worth
     /// it when real speech follows straight away (loading again after being freed when idle).
     pub fn load_with(dir: &Path, warm_up: bool) -> Result<Self> {
+        let kind = crate::model::kind_in(dir).ok_or_else(|| anyhow!("no model in {}", dir.display()))?;
+        let spec = Spec::of(kind);
         let env = environment()?;
         let env_n = |k: &str, d: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
@@ -190,18 +278,22 @@ impl OpenThaiAsr {
                 .commit_from_file(&path)
                 .with_context(|| format!("loading {}", path.display()))
         };
-        let enc_path = crate::model::encoder_path(dir).ok_or_else(|| anyhow!("no encoder in {}", dir.display()))?;
-        let dec_path = crate::model::decoder_path(dir);
+        let (enc_path, dec_path) = if kind == ModelKind::OpenThai {
+            let enc = crate::model::encoder_path(dir).ok_or_else(|| anyhow!("no encoder in {}", dir.display()))?;
+            (enc, crate::model::decoder_path(dir))
+        } else {
+            (dir.join(spec.encoder), dir.join(spec.decoder))
+        };
         let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         eprintln!("loading {} + {} ({threads}/{dec_threads} threads)", name(&enc_path), name(&dec_path));
         let encoder = build(enc_path, threads)?;
         let fp32 = dir.join("decoder_joint.onnx");
-        let decoder = if dec_path == fp32 {
+        let decoder = if kind != ModelKind::OpenThai || dec_path == fp32 {
             build(dec_path, dec_threads)?
         } else {
             // The int8 decoder was only measured on Apple silicon: if this machine's ONNX
             // Runtime can't load or run it, carry on with the fp32 one.
-            match build(dec_path, dec_threads).and_then(|mut d| decoder_step(&mut d).map(|()| d)) {
+            match build(dec_path, dec_threads).and_then(|mut d| decoder_step(&mut d, spec).map(|()| d)) {
                 Ok(d) => d,
                 Err(e) => {
                     eprintln!("int8 decoder failed ({e:#}): using {}", name(&fp32));
@@ -209,12 +301,13 @@ impl OpenThaiAsr {
                 }
             }
         };
-        let tokens: Vec<String> = std::fs::read_to_string(dir.join("tokens.txt"))
-            .context("reading tokens.txt")?
+        let tokens: Vec<String> = std::fs::read_to_string(dir.join(spec.tokens))
+            .with_context(|| format!("reading {}", spec.tokens))?
             .lines()
             .map(str::to_owned)
             .collect();
         let blank = tokens.len();
+        let stride = blank + 1 + spec.durations.len();
         // Tuned on two sets: tools/asr-eval (fast Thai/English tech podcast) and ten dev
         // sentences in a user's own voice. Beam 6 with a 2.0 bonus per hotword piece found the
         // most English terms in that voice (50% vs 39% with beam 4 / 1.5) with fewer wrong
@@ -222,11 +315,11 @@ impl OpenThaiAsr {
         // bigger bonuses found a few more words but put in more wrong ones. Decoding takes
         // about 1.8x as long as with beam 4. The variables are for re-tuning, not for users.
         let envf = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
-        let beam = env_n("POODPIM_BEAM", 6);
+        let beam = if spec.beam { env_n("POODPIM_BEAM", 6) } else { 0 };
         let bonus = envf("POODPIM_BONUS", 2.0);
         let beam_blank_bias = envf("POODPIM_BEAM_BLANK_BIAS", -0.5);
         let pause_frames = env_n("POODPIM_PAUSE_FRAMES", PAUSE_FRAMES as usize) as u32;
-        let mut asr = Self { _env: env, encoder, decoder, tokens, blank, beam, bonus, beam_blank_bias, pause_frames };
+        let mut asr = Self { _env: env, kind, spec, encoder, decoder, tokens, blank, stride, beam, bonus, beam_blank_bias, pause_frames };
         // ONNX Runtime is slow on its first runs (allocations, kernel set-up); warm it up
         // so the first real dictation is fast.
         let noise: Vec<f32> = (0..SAMPLE_RATE as usize * 3).map(|i| ((i * 7919 % 1000) as f32 / 1000.0 - 0.5) * 0.01).collect();
@@ -243,19 +336,35 @@ impl OpenThaiAsr {
             return Ok(String::new());
         }
         let t_start = std::time::Instant::now();
-        let (feats, t) = log_mel(audio);
+        let spec = self.spec;
+        let (mut feats, t) = log_mel(audio, spec.n_mels);
+        if spec.normalize {
+            normalize_per_feature(&mut feats, t);
+        }
         let t_mel = t_start.elapsed();
         let prompt = if mixed_english { PROMPT_THAI_ENGLISH } else { PROMPT_THAI };
-        let enc_out = self.encoder.run(ort::inputs![
-            "audio_signal" => Tensor::from_array(([1usize, N_MELS, t], feats))?,
-            "length" => Tensor::from_array(([1usize], vec![t as i64]))?,
-            "prompt_index" => Tensor::from_array(([1usize], vec![prompt]))?,
-        ])?;
-        let (shape, data) = enc_out["encoded"].try_extract_tensor::<f32>()?;
-        let mut frames = shape[1] as usize;
-        let (_, enc_len) = enc_out["encoded_length"].try_extract_tensor::<i64>()?;
-        frames = frames.min(enc_len[0] as usize);
-        let encoded: Vec<f32> = data[..frames * ENC_DIM].to_vec();
+        let signal = Tensor::from_array(([1usize, spec.n_mels, t], feats))?;
+        let length = Tensor::from_array(([1usize], vec![t as i64]))?;
+        let enc_out = if spec.prompt {
+            self.encoder.run(ort::inputs![
+                "audio_signal" => signal,
+                "length" => length,
+                "prompt_index" => Tensor::from_array(([1usize], vec![prompt]))?,
+            ])?
+        } else {
+            self.encoder.run(ort::inputs!["audio_signal" => signal, "length" => length])?
+        };
+        let (shape, data) = enc_out[spec.enc_out.0].try_extract_tensor::<f32>()?;
+        let d = spec.enc_dim;
+        let all = if spec.time_major { shape[1] } else { shape[2] } as usize;
+        let (_, enc_len) = enc_out[spec.enc_out.1].try_extract_tensor::<i64>()?;
+        let frames = all.min(enc_len[0] as usize);
+        // Frames one after the other ([T, D]), whatever the encoder's layout.
+        let encoded: Vec<f32> = if spec.time_major {
+            data[..frames * d].to_vec()
+        } else {
+            (0..frames).flat_map(|f| (0..d).map(move |c| data[c * all + f])).collect()
+        };
         drop(enc_out);
         let t_enc = t_start.elapsed();
 
@@ -263,7 +372,7 @@ impl OpenThaiAsr {
         let (ids, at) = if self.beam > 0 && !short && mixed_english && !vocabulary.is_empty() {
             self.beam_search(&encoded, frames, self.beam, self.beam_blank_bias, vocabulary)?
         } else {
-            self.greedy(&encoded, frames, if short { -2.5 } else { -1.0 })?
+            self.greedy(&encoded, frames, if short { spec.blank_bias.0 } else { spec.blank_bias.1 })?
         };
         if std::env::var_os("POODPIM_TIMING").is_some() {
             eprintln!("mel {:?} enc {:?} dec {:?} frames {frames} tokens {}", t_mel, t_enc - t_mel, t_start.elapsed() - t_enc, ids.len());
@@ -272,41 +381,64 @@ impl OpenThaiAsr {
         Ok(self.detokenize(&ids, &at, &quiet, vocabulary))
     }
 
+    /// Greedy decoding. An RNN-T moves on one frame after a blank; a TDT also predicts how many
+    /// frames to move on by (a blank moves at least one).
     fn greedy(&mut self, enc: &[f32], frames: usize, blank_bias: f32) -> Result<(Vec<usize>, Vec<u32>)> {
-        let mut s1 = vec![0.0f32; STATE_LEN];
-        let mut s2 = vec![0.0f32; STATE_LEN];
+        let spec = self.spec;
+        let (d, sl) = (spec.enc_dim, spec.state_len());
+        let st = [spec.pred_layers, 1, spec.pred_hidden];
+        let mut s1 = vec![0.0f32; sl];
+        let mut s2 = vec![0.0f32; sl];
         let mut last = [self.blank as i32];
         let one = [1i32];
         let mut out = Vec::new();
         let mut at = Vec::new();
-        for t in 0..frames {
-            let frame = &enc[t * ENC_DIM..(t + 1) * ENC_DIM]; // [1, 1024, 1]
-            for _ in 0..MAX_SYMBOLS_PER_FRAME {
-                let res = self.decoder.run(ort::inputs![
-                    "encoder_outputs" => TensorRef::from_array_view(([1usize, ENC_DIM, 1], frame))?,
-                    "targets" => TensorRef::from_array_view(([1usize, 1], &last[..]))?,
-                    "target_length" => TensorRef::from_array_view(([1usize], &one[..]))?,
-                    "input_states_1" => TensorRef::from_array_view(([2usize, 1, 640], &s1[..]))?,
-                    "input_states_2" => TensorRef::from_array_view(([2usize, 1, 640], &s2[..]))?,
-                ])?;
-                let (_, scores) = res["outputs"].try_extract_tensor::<f32>()?;
-                let mut best = 0usize;
-                let mut best_v = f32::NEG_INFINITY;
-                for (i, &v) in scores.iter().enumerate() {
-                    let v = if i == self.blank { v + blank_bias } else { v };
-                    if v > best_v {
-                        best_v = v;
-                        best = i;
-                    }
+        let mut t = 0;
+        let mut here = 0; // pieces emitted on frame t
+        while t < frames {
+            let frame = &enc[t * d..(t + 1) * d]; // [1, D, 1]
+            let res = self.decoder.run(ort::inputs![
+                "encoder_outputs" => TensorRef::from_array_view(([1usize, d, 1], frame))?,
+                "targets" => TensorRef::from_array_view(([1usize, 1], &last[..]))?,
+                "target_length" => TensorRef::from_array_view(([1usize], &one[..]))?,
+                "input_states_1" => TensorRef::from_array_view((st, &s1[..]))?,
+                "input_states_2" => TensorRef::from_array_view((st, &s2[..]))?,
+            ])?;
+            let (_, scores) = res["outputs"].try_extract_tensor::<f32>()?;
+            let scores = &scores[..self.stride];
+            let mut best = 0usize;
+            let mut best_v = f32::NEG_INFINITY;
+            for (i, &v) in scores[..=self.blank].iter().enumerate() {
+                let v = if i == self.blank { v + blank_bias } else { v };
+                if v > best_v {
+                    best_v = v;
+                    best = i;
                 }
-                if best == self.blank {
-                    break;
+            }
+            let mut skip = match spec.durations {
+                [] => usize::from(best == self.blank),
+                durs => {
+                    let dur = &scores[self.blank + 1..];
+                    let k = (0..durs.len()).max_by(|&a, &b| dur[a].total_cmp(&dur[b])).unwrap_or(0);
+                    durs[k]
                 }
+            };
+            if best == self.blank {
+                skip = skip.max(1);
+            } else {
                 out.push(best);
                 at.push(t as u32);
                 last[0] = best as i32;
                 s1.copy_from_slice(res["output_states_1"].try_extract_tensor::<f32>()?.1);
                 s2.copy_from_slice(res["output_states_2"].try_extract_tensor::<f32>()?.1);
+                here += 1;
+                if skip == 0 && here >= MAX_SYMBOLS_PER_FRAME {
+                    skip = 1;
+                }
+            }
+            if skip > 0 {
+                t += skip;
+                here = 0;
             }
         }
         Ok((out, at))
@@ -323,13 +455,13 @@ impl OpenThaiAsr {
             tokens: Vec::new(),
             frames: Vec::new(),
             last: self.blank as i32,
-            s1: vec![0.0; STATE_LEN],
-            s2: vec![0.0; STATE_LEN],
+            s1: vec![0.0; OPENTHAI.state_len()],
+            s2: vec![0.0; OPENTHAI.state_len()],
             score: 0.0,
             ctx: Default::default(),
         }];
         for t in 0..frames {
-            let frame = &enc[t * ENC_DIM..(t + 1) * ENC_DIM];
+            let frame = &enc[t * OPENTHAI.enc_dim..(t + 1) * OPENTHAI.enc_dim];
             // Hypotheses that have ended this frame (with a blank), and ones that may go on.
             let mut ended: Vec<Hyp> = Vec::with_capacity(beam * 2);
             let mut active = std::mem::take(&mut hyps);
@@ -365,6 +497,9 @@ impl OpenThaiAsr {
     /// One decoder call for all `hyps` on `frame`: for each, the blank extension (emitted =
     /// false, same state) and the `beam` best pieces (emitted = true, new state).
     fn expand(&mut self, frame: &[f32], t: u32, hyps: &[Hyp], beam: usize, blank_bias: f32, hw: &Hotwords) -> Result<Vec<(Hyp, bool)>> {
+        // Beam search is only used with OpenThai (Spec::beam).
+        const ENC_DIM: usize = OPENTHAI.enc_dim;
+        const STATE_LEN: usize = OPENTHAI.state_len();
         let b = hyps.len();
         let half = STATE_LEN / 2;
         let vocab = self.blank + 1;

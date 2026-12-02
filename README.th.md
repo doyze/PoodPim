@@ -217,10 +217,13 @@ PoodPim.exe เป็นแอปแบบมีหน้าต่าง บน 
 ## ขอบคุณ
 
 ถอดเสียงด้วยโมเดล [OpenThai2.0-ASR-Streaming](https://huggingface.co/iapp/OpenThai2.0-ASR-Streaming-ONNX)
-ของ iApp Technology ในโครงการ OpenThai ที่เปิดให้ใช้ฟรี
+ของ iApp Technology ในโครงการ OpenThai ที่เปิดให้ใช้ฟรี หรือ (ถ้าเลือกในการตั้งค่า)
+[Typhoon ASR Edge Streaming](https://huggingface.co/typhoon-ai/typhoon-asr-edge-streaming) ของ Typhoon (SCB 10X)
 
 ## สัญญาอนุญาต
 
 - **โค้ด โลโก้ และภาพตัวอย่างของ PoodPim:** [MIT](LICENSE) นำไปใช้ แก้ไข หรือแจกต่อได้ รวมถึงใช้เชิงพาณิชย์ ขอแค่คงข้อความลิขสิทธิ์ไว้
 - **ไลบรารีที่อยู่ในแอป:** ดูรายการและสัญญาอนุญาตได้ใน [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) ซึ่งติดไปกับตัวแอปด้วย
-- **โมเดลถอดเสียง:** ไม่ได้อยู่ใน repo นี้ แอปดาวน์โหลดจาก Hugging Face และใช้สัญญาอนุญาตของโมเดลเอง คือ OpenMDW-1.1
+- **โมเดลถอดเสียง:** ไม่ได้อยู่ใน repo นี้ แอปดาวน์โหลดมาและใช้สัญญาอนุญาตของแต่ละโมเดล: OpenThai2.0-ASR-Streaming
+  (จาก Hugging Face) ใช้ OpenMDW-1.1 · Typhoon ASR Edge Streaming ใช้ CC-BY-SA-4.0 แอปดาวน์โหลดไฟล์ ONNX
+  ที่แปลงแล้ว (tools/export-typhoon.py) จาก release ของโปรเจกต์นี้ ภายใต้สัญญาอนุญาตเดียวกัน

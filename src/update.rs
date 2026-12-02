@@ -378,7 +378,8 @@ mod win {
         if delete_model {
             remove_all_you_can(&data);
         } else if let Ok(entries) = std::fs::read_dir(&data) {
-            for e in entries.flatten().filter(|e| e.file_name() != "openthai-asr") {
+            let models = ["openthai-asr", "typhoon-asr"];
+            for e in entries.flatten().filter(|e| !models.iter().any(|m| e.file_name() == *m)) {
                 remove_all_you_can(&e.path());
             }
         }

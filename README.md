@@ -218,12 +218,16 @@ cargo test
 ## Thanks
 
 Speech recognition by [OpenThai2.0-ASR-Streaming](https://huggingface.co/iapp/OpenThai2.0-ASR-Streaming-ONNX)
-from iApp Technology, released free in the OpenThai project.
+from iApp Technology, released free in the OpenThai project, or, if chosen in Settings, by
+[Typhoon ASR Edge Streaming](https://huggingface.co/typhoon-ai/typhoon-asr-edge-streaming) from
+Typhoon (SCB 10X).
 
 ## Licence
 
 - **PoodPim** (this code, the logo and the demo): [MIT](LICENSE).
 - **Libraries built into the app:** listed with their licences in
   [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which ships with the app.
-- **The speech model** isn't in this repository: the app downloads it from Hugging Face, under
-  its own licence, OpenMDW-1.1.
+- **The speech models** aren't in this repository: the app downloads them, each under its own
+  licence. OpenThai2.0-ASR-Streaming (from Hugging Face): OpenMDW-1.1. Typhoon ASR Edge
+  Streaming: CC-BY-SA-4.0; PoodPim downloads its ONNX export (tools/export-typhoon.py) from
+  this project's releases, under the same licence.

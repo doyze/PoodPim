@@ -108,9 +108,14 @@
       <button data-backend="lambda">เซิร์ฟเวอร์ของทีม</button>
     </div>
   </div>
+  <div class="row" id="model-choice">
+    <div class="text"><div class="label">โมเดลถอดเสียง</div>
+      <div class="hint" id="model-hint"></div></div>
+    <div class="seg" role="group" aria-label="โมเดลถอดเสียง" id="models"></div>
+  </div>
   <div class="row hidden" id="model-row">
-    <div class="text"><div class="label">ยังไม่มีโมเดลในเครื่อง</div>
-      <div class="hint">ดาวน์โหลดครั้งเดียว ขนาด 1 GB</div></div>
+    <div class="text"><div class="label" id="model-missing">ยังไม่มีโมเดลในเครื่อง</div>
+      <div class="hint" id="model-size">ดาวน์โหลดครั้งเดียว ขนาด 1 GB</div></div>
     <button class="btn primary" id="download">ดาวน์โหลด</button>
   </div>
   <div class="row stack hidden" id="server">
@@ -232,6 +237,22 @@
       ? "ถอดในเครื่องนี้ เสียงไม่ออกนอกเครื่อง"
       : "ส่งเสียงไปถอดที่ AWS ของทีมคุณ ใช้ RAM น้อย";
     $("model-row").classList.toggle("hidden", !(s.backend === "local" && s.needsModel));
+    $("model-choice").classList.toggle("hidden", s.backend !== "local");
+    const chosen = s.models.find((m) => m.id === s.model) || s.models[0];
+    $("models").replaceChildren(...s.models.map((m) => {
+      const b = document.createElement("button");
+      b.textContent = m.label;
+      b.title = m.ready ? "อยู่ในเครื่องแล้ว" : `ยังไม่ได้ดาวน์โหลด (${m.size})`;
+      b.setAttribute("aria-pressed", String(m.id === s.model));
+      b.disabled = s.downloading;
+      b.addEventListener("click", () => send({ cmd: "model", value: m.id }));
+      return b;
+    }));
+    $("model-hint").textContent = s.model === "typhoon"
+      ? "Typhoon ASR Edge: เล็กและเร็ว (130 MB) ภาษาไทยอย่างเดียว ไม่ใช้คำศัพท์ของฉันช่วยถอด"
+      : "OpenThai ASR: ไทยปนอังกฤษ ใช้คำศัพท์ของฉันช่วยถอด (1 GB)";
+    $("model-missing").textContent = `ยังไม่มีโมเดล ${chosen.label} ในเครื่อง`;
+    $("model-size").textContent = `ดาวน์โหลดครั้งเดียว ขนาด ${chosen.size}`;
     $("server").classList.toggle("hidden", s.backend !== "lambda");
     if (document.activeElement !== $("url")) $("url").value = s.serverUrl;
     $("key").placeholder = s.hasKey ? "เว้นว่าง = ใช้ key เดิม" : "ใส่ API key";
