@@ -14,6 +14,14 @@
   <b>ภาษาไทย</b> · <a href="README.md">English</a>
 </p>
 
+> **นี่คือ fork** ของ [thirawat/PoodPim](https://github.com/thirawat/PoodPim) ที่เพิ่มโมเดลถอดเสียงตัวที่สอง คือ
+> [Typhoon ASR Edge](https://huggingface.co/typhoon-ai/typhoon-asr-edge-streaming) ให้เลือกได้ใน Settings (ดู[โมเดลถอดเสียง](#โมเดลถอดเสียง)) ส่วนอื่นเหมือน PoodPim ต้นฉบับทุกอย่าง
+>
+> - **fork นี้ยังไม่มี release ของตัวแอป** คำสั่งติดตั้งด้านล่างจะติดตั้ง PoodPim ต้นฉบับซึ่ง*ไม่มี* Typhoon
+>   ถ้าต้องการ Typhoon ให้[build จาก fork นี้](#build-จาก-fork-นี้)
+> - ทดสอบ Typhoon บน Windows 11 แล้ว และทดสอบส่วนถอดเสียงบน Linux แล้ว แต่ยังไม่ได้ทดสอบบน macOS
+> - ตัวอัปเดตในแอปยังดู release ของต้นฉบับ ถ้ากดอัปเดต build นี้จะถูกแทนด้วยตัวที่ไม่มี Typhoon
+
 <p align="center">
   <a href="https://github.com/thirawat/PoodPim/releases/latest"><img alt="เวอร์ชันล่าสุด" src="https://img.shields.io/github/v/release/thirawat/PoodPim?color=0FA3A0&label=release"></a>
   <img alt="macOS 13.4 ขึ้นไป (ชิป Apple) และ Windows 10/11" src="https://img.shields.io/badge/macOS%2013.4%2B%20%C2%B7%20Windows%2010%2F11-0B4F72">
@@ -27,16 +35,19 @@
 ## ทำอะไรได้
 
 - **พิมพ์ด้วยเสียงได้ทุกแอป:** LINE, Word, Chrome, อีเมล, ช่องค้นหา ข้อความไปลงตรงที่เคอร์เซอร์อยู่
-- **ถอดเสียงในเครื่อง:** ไม่ต้องต่อเน็ต เสียงไม่ถูกส่งออกไปไหน ประโยคยาว 6 วินาทีถอดเสร็จในราว 0.3 วินาที (MacBook M3)
+- **ถอดเสียงในเครื่อง:** ไม่ต้องต่อเน็ต เสียงไม่ถูกส่งออกไปไหน ประโยคยาว 6 วินาทีถอดเสร็จในราว 0.3 วินาที (MacBook M3, โมเดล OpenThai)
+- **เลือกโมเดลได้ 2 ตัว (fork นี้):** OpenThai ASR (ไทยปนอังกฤษ, 1 GB) หรือ Typhoon ASR Edge (ไทยอย่างเดียว, 140 MB, เร็วกว่า) สลับได้ใน Settings
 - **พิมพ์ระหว่างพูด:** แตะปุ่มครั้งเดียวแล้วพูดยาวๆ ทุกครั้งที่หยุดหายใจ ช่วงที่พูดจบแล้วจะถูกพิมพ์ทันที
 - **เห็นคำที่พูดทันที:** ระหว่างพูด แถบลอยด้านล่างจอแสดงคำที่แอปได้ยินจนถึงตอนนี้
 - **พูดยาวได้ถึง 10 นาทีต่อครั้ง:** แอปถอดไประหว่างที่ยังพูดอยู่ ปล่อยปุ่มแล้วรอแค่ราว 1–2 วินาที
-- **ไทยปนอังกฤษ:** ใส่ "คำศัพท์ของฉัน" และ "แก้คำ" ได้ ให้ชื่อบริษัท ชื่อสินค้า ศัพท์ในงาน ออกมาถูกบ่อยขึ้น
+- **ไทยปนอังกฤษ:** ใส่ "คำศัพท์ของฉัน" และ "แก้คำ" ได้ ให้ชื่อบริษัท ชื่อสินค้า ศัพท์ในงาน ออกมาถูกบ่อยขึ้น (คำศัพท์ของฉันช่วยเฉพาะโมเดล OpenThai ส่วนแก้คำใช้ได้ทั้งสองโมเดล)
 - **ถอดเสียงจากไฟล์:** ไฟล์อัดเสียง วิดีโอ หรือคลิป YouTube เป็นข้อความ จากเมนูหรือ[จาก command line](#ใช้จาก-command-line-หรือให้-ai-เรียกใช้)
 - **ใช้กันทั้งทีมได้:** ตั้งเซิร์ฟเวอร์ถอดเสียงบน AWS ของทีมเองได้ เครื่องที่ RAM น้อยก็ใช้ได้
 - **ติดตั้งและอัปเดตง่าย:** ติดตั้งด้วยคำสั่งเดียว แอปเช็คเวอร์ชันใหม่เองและถามก่อนอัปเดตทุกครั้ง
 
 ## ติดตั้ง
+
+คำสั่งด้านล่างติดตั้ง **PoodPim ต้นฉบับ** (มีแต่ OpenThai) ถ้าต้องการ Typhoon ดู[build จาก fork นี้](#build-จาก-fork-นี้)
 
 **macOS** (Mac ชิป Apple M1 ขึ้นไป, macOS 13.4 ขึ้นไป) เปิดแอป **Terminal** (กด ⌘ Space พิมพ์ Terminal) แล้ววาง:
 
@@ -53,13 +64,30 @@ irm https://raw.githubusercontent.com/thirawat/PoodPim/main/install.ps1 | iex
 คำสั่งนี้จะดาวน์โหลด PoodPim เวอร์ชันล่าสุด ตรวจว่าไฟล์ไม่เสียหาย ติดตั้ง และเปิดแอปให้เอง
 - ไม่ต้องลากแอปเอง และไม่ต้องกด "Open Anyway"
 - บน Windows จะมีทางลัดใน Start menu ให้ ถ้าเครื่องยังไม่มี Microsoft Visual C++ Runtime คำสั่งจะติดตั้งให้ (Windows จะถามสิทธิ์ ให้กด Yes)
-- เปิดแอปครั้งแรก แอปจะถามให้ดาวน์โหลดโมเดลถอดเสียง (1 GB ครั้งเดียว)
+- เปิดแอปครั้งแรก แอปจะถามให้ดาวน์โหลดโมเดลถอดเสียง (OpenThai 1 GB ครั้งเดียว)
 
 ถ้าไม่สะดวกใช้คำสั่ง ดาวน์โหลดไฟล์ zip จาก[หน้า releases](https://github.com/thirawat/PoodPim/releases/latest) แล้วทำตามไฟล์ `README-TH.txt` ในนั้น
 
 **สิทธิ์ที่ต้องให้บน macOS:** แอปจะขอเองตอนเปิดครั้งแรก
 - **ไมโครโฟน:** ใช้ฟังเสียงพูด
 - **Accessibility:** ใช้รู้ว่ากดปุ่มพูด และวางข้อความลงแอปที่ใช้อยู่ (System Settings › Privacy & Security › Accessibility)
+
+### build จาก fork นี้
+
+Typhoon อยู่ใน branch `typhoon-asr` บน Windows 10/11 (วิธีที่ใช้ build และทดสอบจริง):
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install Rustlang.Rustup
+winget install Kitware.CMake
+# เปิด terminal ใหม่ แล้ว:
+git clone -b typhoon-asr https://github.com/doyze/PoodPim.git
+cd PoodPim
+cargo build --release          # ได้ target\release\poodpim.exe ครั้งแรกใช้เวลาราว 5 นาที
+```
+
+เปิด `target\release\poodpim.exe` แล้วไปที่ Settings › โมเดลถอดเสียง › Typhoon ASR Edge › ดาวน์โหลด
+บน macOS ใช้ `cargo build --release` ใน branch นี้ได้เหมือนต้นฉบับ ([docs/building.md](docs/building.md)) แต่ยังไม่ได้ลอง
 
 ## วิธีใช้
 
@@ -79,7 +107,7 @@ irm https://raw.githubusercontent.com/thirawat/PoodPim/main/install.ps1 | iex
 - **Recent › Fix a word…:** เปิดหน้าต่างแก้คำโดยใส่ข้อความนั้นไว้ให้ บอกคำที่ผิดกับคำที่ถูก ครั้งต่อไปแอปจะแก้ให้เอง
 - **Option ขวา (Mac)** ยังใช้พิมพ์สัญลักษณ์หรือเลื่อนเคอร์เซอร์ได้ตามเดิม (⌥E, ⌥←) **Alt ขวา (Windows)** เป็นปุ่มพูดอย่างเดียวระหว่างที่แอปเปิดอยู่ ส่วน Alt ซ้ายใช้ได้ตามปกติ
 
-**Settings…** มี: ถอดในเครื่องหรือใช้เซิร์ฟเวอร์ของทีม, ไทย + อังกฤษ หรือไทยอย่างเดียว, ตัวเลขเป็นเลข, คำศัพท์ของฉันและแก้คำ, เลือกไมโครโฟน (ใส่หูฟัง Bluetooth แล้วเสียงเพลงแย่ลงตอนพูด ให้เลือกไมค์ในตัวเครื่อง), พิมพ์ระหว่างพูด, แสดงคำในแถบลอย, คัดลอกอย่างเดียว (ไม่วางให้ เหมาะกับ Remote Desktop), คืน RAM เมื่อไม่ได้ใช้ 15 นาที, เปิดพร้อมเครื่อง, อัปเดต และถอนการติดตั้ง
+**Settings…** มี: ถอดในเครื่องหรือใช้เซิร์ฟเวอร์ของทีม, โมเดลถอดเสียง (fork นี้), ไทย + อังกฤษ หรือไทยอย่างเดียว, ตัวเลขเป็นเลข, คำศัพท์ของฉันและแก้คำ, เลือกไมโครโฟน (ใส่หูฟัง Bluetooth แล้วเสียงเพลงแย่ลงตอนพูด ให้เลือกไมค์ในตัวเครื่อง), พิมพ์ระหว่างพูด, แสดงคำในแถบลอย, คัดลอกอย่างเดียว (ไม่วางให้ เหมาะกับ Remote Desktop), คืน RAM เมื่อไม่ได้ใช้ 15 นาที, เปิดพร้อมเครื่อง, อัปเดต และถอนการติดตั้ง
 
 ## คำศัพท์ของฉัน และแก้คำ
 
@@ -104,6 +132,28 @@ irm https://raw.githubusercontent.com/thirawat/PoodPim/main/install.ps1 | iex
 - คำไทยถูกแทนทุกที่ที่เจอ ควรเลือกคำที่ไม่ไปซ้ำกับส่วนหนึ่งของคำอื่น (เช่น "แคช" อยู่ใน "แคชเชียร์")
 
 ทั้งสองไฟล์ใช้ได้ทั้งถอดในเครื่องและเซิร์ฟเวอร์ของทีม บันทึกแล้วใช้ได้ทันที ถ้าไม่เคยแก้ไฟล์ แอปเวอร์ชันใหม่จะอัปเดตรายการให้เอง ถ้าแก้แล้วจะไม่ไปแตะ
+ถ้าใช้ Typhoon คำศัพท์ของฉันจะไม่ถูกใช้ตอนถอดเสียง (โมเดลนี้ไม่มี beam search ในแอป) แต่แก้คำยังทำงานตามปกติ
+
+## โมเดลถอดเสียง
+
+fork นี้ถอดเสียงในเครื่องได้ 2 โมเดล เลือกได้ใน Settings แต่ละตัวดาวน์โหลดครั้งเดียวเก็บคนละโฟลเดอร์ สลับกลับไปมาไม่ต้องโหลดใหม่
+
+| | OpenThai ASR (ค่าเริ่มต้น) | Typhoon ASR Edge |
+|---|---|---|
+| โมเดล | [iapp/OpenThai2.0-ASR-Streaming](https://huggingface.co/iapp/OpenThai2.0-ASR-Streaming-ONNX), FastConformer + RNN-T | [typhoon-ai/typhoon-asr-edge-streaming](https://huggingface.co/typhoon-ai/typhoon-asr-edge-streaming), FastConformer + TDT, 33 ล้านพารามิเตอร์ |
+| ขนาดดาวน์โหลด | ~1 GB | ~140 MB |
+| ภาษา | ไทย + อังกฤษ (คำอังกฤษเป็นตัวอักษรอังกฤษ) | ไทยอย่างเดียว คำอังกฤษจะออกมาเป็นตัวอักษรไทย |
+| คำศัพท์ของฉัน | ช่วยถอด (beam search) | ไม่ได้ใช้ตอนถอด แต่แก้คำยังทำงาน |
+| คลิปทดสอบ 6.4 วินาที (โน้ตบุ๊ก Windows เครื่องเดียวกัน, CPU) | 0.6–1.0 วินาที | 0.1–0.22 วินาที |
+| หน่วยความจำ | ~1 GB | ทั้งแอปใช้ราว 235 MB |
+| เซิร์ฟเวอร์ของทีม | ใช้ได้ | ไม่ได้ (เซิร์ฟเวอร์ใช้ OpenThai) |
+| สัญญาอนุญาต | OpenMDW-1.1 | CC-BY-SA-4.0 |
+| ดาวน์โหลดจาก | Hugging Face | release [model-typhoon-1](https://github.com/doyze/PoodPim/releases/tag/model-typhoon-1) ของ fork นี้ |
+
+ตัวเลขเวลาวัดจาก `tests/audio` OpenThai วัดใน WSL บนเครื่องเดียวกัน ส่วน Typhoon วัดทั้งบน Windows และใน WSL
+ยังไม่ได้วัดความแม่นยำอย่างเป็นระบบ ในคลิปทดสอบ 2 คลิป ทั้งสองโมเดลถอดประโยคภาษาไทยได้ถูก ส่วนคลิปไทยปนอังกฤษ
+OpenThai (ใช้คำศัพท์ของฉัน) ได้คำว่า "report" แต่ Typhoon ได้ "บริโภค"
+แอปรัน Typhoon แบบเห็นเสียงทั้งประโยค (full context) ไม่ได้ใช้โหมดสตรีมทีละท่อนของตัวโมเดล ไฟล์ ONNX สร้างด้วย [tools/export-typhoon.py](tools/export-typhoon.py)
 
 ## ถอดเสียงจากไฟล์
 
@@ -142,14 +192,14 @@ PoodPim.exe เป็นแอปแบบมีหน้าต่าง บน 
 สิ่งที่ AI หรือสคริปต์ควรรู้:
 - **ผลลัพธ์** ออกทาง stdout ไฟล์ละหนึ่งบรรทัด คั่นด้วย tab: ชื่อไฟล์, ความยาวเสียง, จำนวนท่อน, เวลาที่ใช้ถอด, ข้อความ
 - **ความคืบหน้าและ error** ออกทาง stderr ถ้ามีไฟล์ไหนอ่านไม่ได้หรืออ่านได้ไม่ครบ คำสั่งจะจบด้วย exit code 1 (ไฟล์อื่นยังถูกถอดตามปกติ)
-- **โมเดล** ใช้ตัวเดียวกับแอป ถอดในเครื่อง ต้องดาวน์โหลดไว้แล้ว (`poodpim download`) ระหว่างถอดใช้หน่วยความจำเพิ่มราว 1–2 GB นอกเหนือจากตัวแอป
+- **โมเดล** ใช้ตัวเดียวกับที่เลือกในแอป ถอดในเครื่อง ใส่ `POODPIM_MODEL=typhoon` หรือ `openthai` เพื่อเลือกเองได้ ต้องดาวน์โหลดไว้แล้ว (`poodpim download`) ถ้าใช้ OpenThai ระหว่างถอดใช้หน่วยความจำเพิ่มราว 1–2 GB นอกเหนือจากตัวแอป
 - **คำศัพท์ของฉัน** ถูกใช้ด้วยอัตโนมัติ แต่ **แก้คำ** ต้องใส่ `--corrections <ไฟล์>` เอง ดู path ของไฟล์ได้จาก `poodpim config`
 - `--thai-only`, `--no-digits`, `--no-vocabulary` ตรงกับตัวเลือกใน Settings ส่วน `--server` ใช้เซิร์ฟเวอร์ของทีมแทน
 
 | คำสั่ง | ทำอะไร |
 |---|---|
 | `poodpim transcribe <ไฟล์>...` | ถอดเสียงจากไฟล์ |
-| `poodpim download [--check]` | ดาวน์โหลดโมเดล (~1 GB) |
+| `poodpim download [--check]` | ดาวน์โหลดโมเดลที่เลือกไว้ (OpenThai ~1 GB, Typhoon ~140 MB) |
 | `poodpim config` | ดูการตั้งค่าและตำแหน่งไฟล์ (ไม่แสดง API key) |
 | `poodpim backend local\|lambda` | เลือกถอดในเครื่องหรือใช้เซิร์ฟเวอร์ |
 | `echo "$KEY" \| poodpim server <url>` | ตั้งเซิร์ฟเวอร์ของทีมและ API key |
@@ -162,8 +212,9 @@ PoodPim.exe เป็นแอปแบบมีหน้าต่าง บน 
 | | ถอดในเครื่อง | เซิร์ฟเวอร์ของทีม |
 |---|---|---|
 | ถอดที่ไหน | เครื่องนี้ | AWS Lambda ในบัญชี AWS ของทีมคุณเอง (กรุงเทพฯ) |
-| ประโยค 6 วินาที | ~0.3 วินาที | ~0.9 วินาที (ครั้งแรกหลังไม่ได้ใช้ ~10 นาที รอเพิ่มราว 13 วินาที) |
-| ต้องมี | โมเดล 1 GB และ RAM ราว 1 GB | อินเทอร์เน็ต, URL และ API key จากคนดูแลเซิร์ฟเวอร์ |
+| ประโยค 6 วินาที | ~0.3 วินาที (OpenThai, M3) | ~0.9 วินาที (ครั้งแรกหลังไม่ได้ใช้ ~10 นาที รอเพิ่มราว 13 วินาที) |
+| ต้องมี | โมเดล (OpenThai 1 GB หรือ Typhoon 140 MB) และ RAM พอรัน | อินเทอร์เน็ต, URL และ API key จากคนดูแลเซิร์ฟเวอร์ |
+| โมเดล | ตัวที่เลือกใน Settings | OpenThai |
 | เสียงออกนอกเครื่อง | ไม่ | ใช่ (HTTPS ไปที่บัญชี AWS ของทีม) |
 | ค่าใช้จ่าย | ฟรี | ค่า AWS หลักสิบบาทต่อคนต่อเดือน แล้วแต่การใช้งาน |
 
@@ -181,9 +232,10 @@ PoodPim.exe เป็นแอปแบบมีหน้าต่าง บน 
 ## อัปเดตและถอนการติดตั้ง
 
 - **อัปเดต:** แอปเช็คเวอร์ชันใหม่วันละครั้ง และถามก่อนอัปเดตทุกครั้ง เช็คเองได้ที่ Settings › ตรวจหาอัปเดต
+  - **fork นี้ยังเช็คจาก release ของต้นฉบับ** ถ้ากดอัปเดตจะได้ PoodPim ต้นฉบับที่ไม่มี Typhoon ถ้าอยากใช้ตัวนี้ต่อให้กดไม่อัปเดต
 - **ถอนการติดตั้ง:** Settings › ถอนการติดตั้ง… แอปจะถามว่าจะเก็บโมเดลไว้ไหม เก็บไว้แล้วติดตั้งใหม่จะไม่ต้องดาวน์โหลดซ้ำ
   - Windows: ถอนจาก Settings › Apps › PoodPim ได้ด้วย
-  - ผ่าน Terminal: `curl -fsSL https://raw.githubusercontent.com/thirawat/PoodPim/main/uninstall.sh | sh`
+  - ผ่าน Terminal (สคริปต์ของ fork นี้ ซึ่งเก็บโฟลเดอร์ Typhoon ไว้ด้วย): `curl -fsSL https://raw.githubusercontent.com/doyze/PoodPim/typhoon-asr/uninstall.sh | sh`
 
 ## แก้ปัญหา
 
@@ -203,13 +255,15 @@ PoodPim.exe เป็นแอปแบบมีหน้าต่าง บน 
 - บน Windows โปรแกรมที่เปิดแบบ Run as administrator รับข้อความจาก PoodPim ไม่ได้ แอปจะคัดลอกไว้ให้กด Ctrl+V เอง
 
 **แจ้งปัญหา**
-- เปิด [Issue](https://github.com/thirawat/PoodPim/issues) พร้อมแนบไฟล์ log
+- แนบไฟล์ log ไปด้วย ปัญหาที่เกิดกับ PoodPim ต้นฉบับด้วย แจ้งได้ที่ [Issue ของต้นฉบับ](https://github.com/thirawat/PoodPim/issues) fork นี้ปิด Issue ไว้ ปัญหาเกี่ยวกับ Typhoon ให้แจ้งเจ้าของ fork (doyze)
   - Mac: `~/Library/Logs/PoodPim/poodpim.log`
   - Windows: `%LOCALAPPDATA%\poodpim\logs\poodpim.log`
 
 ## สำหรับนักพัฒนา
 
-เขียนด้วย Rust ไฟล์โปรแกรมเดียวขนาดราว 22 MB ฝัง ONNX Runtime ไว้ข้างใน
+เขียนด้วย Rust ไฟล์โปรแกรมเดียวฝัง ONNX Runtime ไว้ข้างใน (ราว 22 MB บน macOS, 29 MB บน Windows)
+
+ทดสอบโมเดลที่ดาวน์โหลดแล้วกับ `tests/audio` (ปกติข้ามไว้): `POODPIM_MODEL_DIR=<โฟลเดอร์โมเดล> cargo test --release --test model_files -- --ignored --nocapture`
 
 - [docs/how-it-works.md](docs/how-it-works.md): หลักการทำงาน การตัดเสียง clipboard ตัวเลขและเว้นวรรค คำศัพท์ โมเดล และตัวเลขที่วัดไว้ (ภาษาอังกฤษ)
 - [docs/building.md](docs/building.md): build แอป ทำแพ็กเกจ macOS / Windows และไฟล์สัญญาอนุญาต (ภาษาอังกฤษ)
@@ -218,12 +272,13 @@ PoodPim.exe เป็นแอปแบบมีหน้าต่าง บน 
 
 ถอดเสียงด้วยโมเดล [OpenThai2.0-ASR-Streaming](https://huggingface.co/iapp/OpenThai2.0-ASR-Streaming-ONNX)
 ของ iApp Technology ในโครงการ OpenThai ที่เปิดให้ใช้ฟรี หรือ (ถ้าเลือกในการตั้งค่า)
-[Typhoon ASR Edge Streaming](https://huggingface.co/typhoon-ai/typhoon-asr-edge-streaming) ของ Typhoon (SCB 10X)
+[Typhoon ASR Edge Streaming](https://huggingface.co/typhoon-ai/typhoon-asr-edge-streaming) ของทีม Typhoon (typhoon-ai)
+PoodPim สร้างโดย [thirawat](https://github.com/thirawat/PoodPim) ส่วน fork นี้เพิ่ม Typhoon เข้าไป
 
 ## สัญญาอนุญาต
 
 - **โค้ด โลโก้ และภาพตัวอย่างของ PoodPim:** [MIT](LICENSE) นำไปใช้ แก้ไข หรือแจกต่อได้ รวมถึงใช้เชิงพาณิชย์ ขอแค่คงข้อความลิขสิทธิ์ไว้
 - **ไลบรารีที่อยู่ในแอป:** ดูรายการและสัญญาอนุญาตได้ใน [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) ซึ่งติดไปกับตัวแอปด้วย
 - **โมเดลถอดเสียง:** ไม่ได้อยู่ใน repo นี้ แอปดาวน์โหลดมาและใช้สัญญาอนุญาตของแต่ละโมเดล: OpenThai2.0-ASR-Streaming
-  (จาก Hugging Face) ใช้ OpenMDW-1.1 · Typhoon ASR Edge Streaming ใช้ CC-BY-SA-4.0 แอปดาวน์โหลดไฟล์ ONNX
-  ที่แปลงแล้ว (tools/export-typhoon.py) จาก release ของโปรเจกต์นี้ ภายใต้สัญญาอนุญาตเดียวกัน
+  (จาก Hugging Face) ใช้ OpenMDW-1.1 · Typhoon ASR Edge Streaming ใช้ CC-BY-SA-4.0 fork นี้ดาวน์โหลดไฟล์ ONNX
+  ที่แปลงแล้ว (tools/export-typhoon.py) จาก release [model-typhoon-1](https://github.com/doyze/PoodPim/releases/tag/model-typhoon-1) ของ fork ภายใต้สัญญาอนุญาตเดียวกัน

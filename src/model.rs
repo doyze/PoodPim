@@ -1,6 +1,6 @@
 //! Where the speech models live, and downloading them. Two models can be used:
 //! iapp/OpenThai2.0-ASR-Streaming (the default, ~1 GB) and typhoon-ai/typhoon-asr-edge-streaming
-//! (small, ~130 MB), each in its own folder; the user picks one in Settings.
+//! (small, ~140 MB), each in its own folder; the user picks one in Settings.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -14,7 +14,7 @@ pub enum ModelKind {
     /// iapp/OpenThai2.0-ASR-Streaming: FastConformer RNN-T, Thai + English, ~1 GB.
     #[default]
     OpenThai,
-    /// typhoon-ai/typhoon-asr-edge-streaming: FastConformer TDT, 33 M parameters, Thai, ~130 MB.
+    /// typhoon-ai/typhoon-asr-edge-streaming: FastConformer TDT, 33 M parameters, Thai, ~140 MB.
     Typhoon,
 }
 
@@ -46,7 +46,7 @@ impl ModelKind {
     pub fn download_size(self) -> &'static str {
         match self {
             ModelKind::OpenThai => "1 GB",
-            ModelKind::Typhoon => "130 MB",
+            ModelKind::Typhoon => "140 MB",
         }
     }
 
@@ -276,7 +276,7 @@ pub fn download(kind: ModelKind, dir: &Path, progress: &dyn Fn(u64, u64)) -> Res
     Ok(())
 }
 
-/// The Typhoon model (~130 MB), from PoodPim's GitHub release.
+/// The Typhoon model (~140 MB), from the GitHub release in `TYPHOON_URL`.
 fn download_typhoon(dir: &Path, progress: &dyn Fn(u64, u64)) -> Result<()> {
     let total: u64 = TYPHOON_FILES.iter().map(|f| f.1).sum();
     let mut done = 0u64;
