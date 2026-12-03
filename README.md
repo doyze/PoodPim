@@ -24,6 +24,9 @@
 >   not tested on macOS.
 > - The app's updater still follows upstream releases: accepting an update replaces this
 >   build with one that has no Typhoon.
+> - **New: keyword boosting** (branch `typhoon-kws`). Typhoon writes English words in Thai
+>   letters. Give it a list of the English terms you use, and it types them in English
+>   ("ไลต์แร็ก" becomes "LightRAG"). See [Keyword boosting](#keyword-boosting-typhoon).
 
 <p align="center">
   <a href="https://github.com/thirawat/PoodPim/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/thirawat/PoodPim?color=0FA3A0&label=release"></a>
@@ -40,6 +43,7 @@
 - **Dictate into any app:** LINE, Word, Chrome, mail, a search box. The text goes where the cursor is.
 - **Runs on your computer:** no internet needed, and the audio never leaves it. A 6 s sentence takes ~0.3 s on an M3 (OpenThai model).
 - **Two speech models (this fork):** OpenThai ASR (Thai + English, 1 GB) or Typhoon ASR Edge (Thai only, 140 MB, faster), switched in Settings.
+- **Your English terms in English with Typhoon (this fork):** keyword boosting from a list of the words you use. On one user's voice, English terms typed right went from 14% to 79%.
 - **Typed as you speak:** tap once and keep talking; each part is typed when you pause.
 - **See the words as you speak** in a small pill at the bottom of the screen.
 - **Long dictation:** up to 10 minutes at a time, transcribed while you talk, so letting go waits ~1–2 s.
@@ -92,7 +96,10 @@ cargo build --release          # target\release\poodpim.exe, about 5 minutes the
 ```
 
 Run `target\release\poodpim.exe`, then Settings › โมเดลถอดเสียง › Typhoon ASR Edge ›
-Download. On macOS, `cargo build --release` on the branch should work as for upstream
+Download.
+
+For keyword boosting, clone `-b typhoon-kws` instead (it has everything in `typhoon-asr`), then
+see [Keyword boosting](#keyword-boosting-typhoon). It needs Rust 1.92 or newer (`rustup update`). On macOS, `cargo build --release` on the branch should work as for upstream
 ([docs/building.md](docs/building.md)), but it has not been tried.
 
 ## Use
@@ -145,7 +152,7 @@ once into its own folder, and switching back doesn't download again.
 |---|---|---|
 | Model | [iapp/OpenThai2.0-ASR-Streaming](https://huggingface.co/iapp/OpenThai2.0-ASR-Streaming-ONNX), FastConformer + RNN-T | [typhoon-ai/typhoon-asr-edge-streaming](https://huggingface.co/typhoon-ai/typhoon-asr-edge-streaming), FastConformer + TDT, 33 M parameters |
 | Download | ~1 GB | ~140 MB |
-| Languages | Thai + English (English words in Latin letters) | Thai only: English words come out in Thai letters |
+| Languages | Thai + English (English words in Latin letters) | Thai only: English words come out in Thai letters, unless they are in your [keyword list](#keyword-boosting-typhoon) |
 | My vocabulary | steers recognition (beam search) | not used while recognising; corrections still apply |
 | 6.4 s test clip, one Windows laptop (CPU) | 0.6–1.0 s | 0.1–0.22 s |
 | App memory | ~1 GB | the whole app used ~235 MB |
@@ -159,6 +166,58 @@ the Thai sentence right. On the Thai + English one, OpenThai with the vocabulary
 "report" and Typhoon wrote "บริโภค". PoodPim runs Typhoon with full attention context on the
 whole utterance, not in the model's own chunk-by-chunk streaming mode. The ONNX files are made
 with [tools/export-typhoon.py](tools/export-typhoon.py).
+
+### Keyword boosting (Typhoon)
+
+**The problem.** Typhoon hears English words fine but writes them in Thai letters:
+"LightRAG" comes out as "ไลต์แร็ก", "Proxmox" as "พร็อกม็อกซ์".
+
+**The fix.** You give PoodPim a list of the English terms you use, and how they sound in Thai.
+When Typhoon hears one of them, PoodPim types the English word. A checker (the engine's
+verifier) looks at the audio first, so Thai words that only look alike stay Thai: "อดีต" is
+not turned into "audit".
+
+**Results** on one user's own voice, 20 sentences not used to make the list, 215 terms:
+
+| | Typhoon | Typhoon + keyword boosting |
+|---|---|---|
+| English terms typed right | 14% | 79% |
+| Character error rate | 38.4% | 10.2% |
+| Thai-only sentences | — | unchanged |
+| Time per sentence (Windows, CPU) | ~0.1 s | 0.1–0.3 s |
+
+**How to turn it on** (Windows, tested; other systems not tried):
+
+1. Build the `typhoon-kws` branch ([Build this fork](#build-this-fork)) and pick Typhoon in Settings.
+2. Export the model for the [typhoon-asr engine](https://github.com/pongib/typhoon-asr-inference):
+   run its `engine/tools/export_weights.py` on `typhoon_asr_edge_streaming.nemo` (on Windows,
+   set `PYTHONUTF8=1` first).
+3. Put these files in `%APPDATA%\poodpim\typhoon-asr\engine\`: `model.safetensors`,
+   `config.json` (with `att_context_size` set to `[-1, -1]`), `vocab.json`, `tokenizer.json`,
+   `kws_verifier.json`, `kws_verifier_stage1.json`.
+4. Write your list in `%APPDATA%\poodpim\typhoon-keywords.txt`, one term per line:
+
+   ```
+   LightRAG = ไลต์แร็ก | ไลท์แร็ก
+   Proxmox = พร็อกม็อกซ์ | พร็อกซ์ม็อกซ์
+   # lines starting with # are skipped
+   ```
+
+   Left: how it should be typed. Right: how you say it, in Thai letters; give a few spellings.
+5. Restart PoodPim. The log says `keyword boosting: N entries` when the list is loaded.
+
+To turn it off, empty the list, or rename the `engine` folder: PoodPim then runs Typhoon as before.
+
+**Which words, and does it work for you?** [tools/typhoon-kws](tools/typhoon-kws/README.md)
+finds the English words you use most in your own AI chats on your computer, and has a
+recording page to test the list on your own voice. Nothing leaves your computer.
+
+**Tips**
+
+- Only add the words you really use. A short list of your own words works better than a long one.
+- Don't add a Thai word as a sound ("ติดตั้ง" for install): every "ติดตั้ง" would become "install".
+- Leave out English words that sound like everyday Thai words, such as log (หลอก) and merge (มืด).
+- Loanwords you prefer in Thai (เซิร์ฟเวอร์, อัปโหลด): just leave them out of the list.
 
 ## Transcribe a file
 
@@ -287,6 +346,8 @@ Speech recognition by [OpenThai2.0-ASR-Streaming](https://huggingface.co/iapp/Op
 from iApp Technology, released free in the OpenThai project, or, if chosen in Settings, by
 [Typhoon ASR Edge Streaming](https://huggingface.co/typhoon-ai/typhoon-asr-edge-streaming) from
 the Typhoon team (typhoon-ai). PoodPim itself is by [thirawat](https://github.com/thirawat/PoodPim); this fork adds Typhoon.
+Keyword boosting runs Typhoon in the [typhoon-asr engine](https://github.com/pongib/typhoon-asr-inference)
+by pongib (Apache-2.0).
 
 ## Licence
 
