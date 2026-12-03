@@ -132,3 +132,10 @@ iMac = IMAP
 คลอดช่วย, ขอดช่วย, คอร์สช่วย = Claude ช่วย
 คลอดโค้ด, ขอดโค้ด, คลาวด์โค้ด = Claude Code
 ถามคลอด, ถามขอด = ถาม Claude
+# จากเสียงอัดทดสอบรอบ 2 (keyword-editor/work/rec 029-044): คำที่ boosting ไม่เปลี่ยน
+DGX ปาร์ค, DGX สปาร์ค, BGX สปาร์ค = DGX Spark
+คาเลน SDR, คาเลนSDR, คราเคน SDR, คราเคนSDR = KrakenSDR
+เข้าซูม = เข้า Zoom
+ประชุมออนไลน์ = ประชุม online
+อบรมออนไลน์ = อบรม online
+แมพ, แม็พ = map
