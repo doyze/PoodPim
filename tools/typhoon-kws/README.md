@@ -1,33 +1,40 @@
-# Typhoon keyword boosting: build your own list and test it
+# ทำรายการคำอังกฤษของคุณเอง แล้วทดสอบกับเสียงของคุณ (Typhoon keyword boosting)
 
-Typhoon writes English terms the way they sound in Thai ("ไลต์แร็ก" for LightRAG). With keyword
-boosting (`src/kws.rs`) the terms in `%APPDATA%\poodpim\typhoon-keywords.txt` are written in
-English when the engine finds them in the audio. These tools build that list from **the words
-you actually say** and measure it on **your own voice**.
+Typhoon เขียนคำอังกฤษเป็นตัวอักษรไทยตามเสียงที่ได้ยิน เช่น LightRAG ออกมาเป็น "ไลต์แร็ก"
+keyword boosting (`src/kws.rs`) แก้ปัญหานี้ คำที่อยู่ใน `%APPDATA%\poodpim\typhoon-keywords.txt`
+จะถูกพิมพ์เป็นภาษาอังกฤษ ถ้า engine ได้ยินคำนั้นในเสียงจริง
 
-Everything stays on your computer. Your chats, word lists and recordings go to `work/`, which
-git does not track. Read a list before you share it: it comes from private chats.
+เครื่องมือในโฟลเดอร์นี้ช่วยสองเรื่อง
 
-Needs Python 3 (standard library only) and a PoodPim built from this branch, with the Typhoon
-model and the engine files in `%APPDATA%\poodpim\typhoon-asr\engine\` (see below).
+- ทำรายการจาก**คำที่คุณพูดจริง** โดยดูจากแชท AI ในเครื่องของคุณ
+- วัดผลกับ**เสียงของคุณเอง** ไม่ใช่เสียงคนอื่น
 
-## 1. Find the words you use: your AI chats
+**ข้อมูลอยู่ในเครื่องทั้งหมด** แชท รายการคำ และเสียงที่อัด เก็บไว้ในโฟลเดอร์ `work/` ซึ่ง git ไม่เก็บ
+ไม่มีอะไรถูกส่งออกไปไหน ถ้าจะแชร์รายการคำให้คนอื่น อ่านทวนก่อน เพราะมาจากแชทส่วนตัว
+
+**ต้องมี**
+
+- Python 3 (ใช้แค่ที่ติดมากับ Python ไม่ต้องลงอะไรเพิ่ม)
+- PoodPim ที่ build จาก branch นี้ เลือกโมเดล Typhoon และมีไฟล์ engine แล้ว (ดู[ไฟล์ engine](#ไฟล์-engine) ด้านล่าง)
+
+## 1. หาคำที่คุณใช้บ่อย จากแชท AI
 
 ```
 python chat_terms.py --have "%APPDATA%\poodpim\typhoon-keywords.txt"
 ```
 
-Reads your own messages in Claude Code (`~/.claude/projects`): the Thai ones, typed or
-dictated, are how you talk, with English terms mixed in. Add other AI chats or notes exported
-as text with `--text file.txt` (one message per paragraph). Writes `work/chat-terms.tsv`:
-each word, the number of messages it is in, and whether your list has it.
+- อ่านข้อความที่**คุณ**พิมพ์หรือพูดใส่ Claude Code (`~/.claude/projects`) เฉพาะข้อความที่มีภาษาไทย
+  เพราะนั่นคือวิธีที่คุณพูดจริง คือไทยปนคำอังกฤษ
+- ข้ามโค้ด path ลิงก์ ข้อความที่วางมา และผลจากเครื่องมือ นับคำละครั้งต่อข้อความ
+- แชท AI ตัวอื่นหรือโน้ต ให้ export เป็นไฟล์ข้อความแล้วใส่ `--text ไฟล์.txt` (แยกข้อความด้วยบรรทัดว่าง)
+- ผลอยู่ที่ `work/chat-terms.tsv` บอกคำ จำนวนข้อความที่มีคำนั้น และมีในรายการแล้วหรือยัง
 
-One test: 1,241 messages gave 193 words used in 2 or more messages. Drop names, plain English
-words, and loanwords you would rather see in Thai (เซิร์ฟเวอร์, อัปโหลด).
+ตัวอย่างจากผู้ใช้คนหนึ่ง: อ่าน 1,241 ข้อความ เจอคำที่ใช้ตั้งแต่ 2 ข้อความขึ้นไป 193 คำ
+จากนั้นคัดออก: ชื่อคน คำอังกฤษทั่วไป และคำทับศัพท์ที่อยากให้เป็นภาษาไทย (เซิร์ฟเวอร์ อัปโหลด)
 
-## 2. Write how each word is said
+## 2. เขียนว่าแต่ละคำพูดออกเสียงยังไง
 
-One line per word, `English = how it is said | another way`, in Thai script:
+บรรทัดละคำ `คำอังกฤษ = เสียงอ่าน | เสียงอ่านอีกแบบ` เขียนเสียงอ่านเป็นตัวอักษรไทย
 
 ```
 LightRAG = ไลต์แร็ก | ไลท์แร็ก | ไลต์แรก
@@ -35,52 +42,87 @@ Proxmox = พร็อกม็อกซ์ | พร็อกซ์ม็อก�
 pfSense = พีเอฟเซนส์ | พีเอฟเซ้นส์
 ```
 
-An AI can write the first forms. Then add spelling variants:
+ให้ AI ช่วยเขียนเสียงอ่านชุดแรกได้ แล้วใช้สคริปต์เพิ่มตัวสะกดแบบอื่นให้อัตโนมัติ (สูงสุด 8 แบบต่อคำ)
 
 ```
 python expand_forms.py work/keywords.txt work/keywords-var.txt 8
 ```
 
-Do not give a Thai word as a spoken form ("ติดตั้ง" for install): the Thai word then turns
-into English. Words that sound like common Thai words (log/หลอก, merge/มืด) are better left out.
+ข้อควรระวัง
 
-## 3. Record and test
+- **อย่าใส่คำไทยเป็นเสียงอ่าน** เช่น "ติดตั้ง" ให้ install ไม่อย่างนั้นทุกคำว่า "ติดตั้ง" จะกลายเป็น "install"
+- **คำที่เสียงเหมือนคำไทยทั่วไป** เช่น log (หลอก) merge (มืด) ไม่ควรใส่
+
+## 3. อัดเสียงและทดสอบ
 
 ```
 python recorder/server.py --keywords work/keywords-var.txt
 ```
 
-Open http://127.0.0.1:8765. `Space` records / stops, `↑` `↓` move between sentences; each
-recording is transcribed right away, with and without boosting, and the English words of the
-sentence are marked found or missed. Click a sentence to edit it. Write sentences the way you
-talk, with your terms, plus a few Thai-only ones to catch false alarms.
+เปิด http://127.0.0.1:8765
 
-When a word is missed, the "without boosting" line shows how Typhoon spelled it from your
-voice ("พอกม็อบ" for Proxmox): add that spelling as a spoken form.
+- `Space` = เริ่มอัด / หยุด
+- `↑` `↓` = ไปประโยคก่อนหน้า / ถัดไป
+- คลิกที่ประโยคเพื่อแก้ข้อความ
 
-## 4. Score
+อัดเสร็จแต่ละประโยค หน้าเว็บจะถอดเสียงให้ทันทีสองแบบ คือไม่มีและมี boosting แล้วติดป้ายว่าคำอังกฤษ
+ในประโยคพิมพ์ถูกหรือพลาด
+
+- เขียนประโยคแบบที่คุณพูดจริง ใส่คำที่คุณใช้
+- ใส่ประโยคภาษาไทยล้วนไว้สักสองสามประโยค เพื่อดูว่ามีคำอังกฤษโผล่มาผิดที่ไหม
+- ประโยคตัวอย่างเริ่มต้นอยู่ใน `recorder/sentences.example.json` แก้หรือเพิ่มในหน้าเว็บได้เลย
+
+**ถ้าคำไหนพลาด** ดูบรรทัด "ไม่มี boosting" จะเห็นว่า Typhoon สะกดคำนั้นจากเสียงคุณว่าอะไร
+(เช่น "พอกม็อบ" แทน Proxmox) เอาตัวสะกดนั้นไปเพิ่มเป็นเสียงอ่านในรายการ
+
+## 4. วัดผล
 
 ```
 python score.py --keywords work/keywords-var.txt --from 30
 ```
 
-English words found, CER and false English words, with and without boosting, then each
-sentence still missing a word. Use only some recordings to fix the list, and score on the rest
-(`--from`), or the result says more about the list than about your voice.
+แสดงผลแบบไม่มีและมี boosting
 
-When the list is good, copy it to `%APPDATA%\poodpim\typhoon-keywords.txt` and restart PoodPim.
+- **คำอังกฤษถูก**: คำอังกฤษในประโยคที่พิมพ์ออกมาถูก
+- **CER**: อัตราตัวอักษรผิด (ไม่นับช่องว่างและเครื่องหมาย)
+- **คำอังกฤษเกิน**: คำอังกฤษที่โผล่มาทั้งที่ไม่ได้พูด
 
-One user, 215 words, 20 new sentences: English words 14% → 79%, CER 38.4% → 10.2%,
-Thai-only sentences unchanged, 0.1-0.3 s per sentence.
+แล้วตามด้วยประโยคที่ยังพลาด ไว้ใช้แก้รายการ
 
-## The engine files
+**ให้ผลตรงไปตรงมา:** ใช้เสียงแค่บางส่วนตอนแก้รายการ แล้ววัดผลด้วยส่วนที่เหลือ (`--from 30` = วัดเฉพาะเสียงที่ 30
+เป็นต้นไป) ไม่อย่างนั้นตัวเลขจะดีเพราะรายการถูกปรับให้เข้ากับเสียงชุดนั้น ไม่ใช่เพราะใช้ได้จริง
 
-Boosting runs Typhoon in the [typhoon-asr engine](https://github.com/pongib/typhoon-asr-inference)
-(crate `typhoon-asr` 0.1.1). Export the model with the engine's `engine/tools/export_weights.py`
-from `typhoon_asr_edge_streaming.nemo` (on Windows set `PYTHONUTF8=1`) and put `model.safetensors`, `config.json` (with
-`att_context_size` `[-1, -1]`), `vocab.json`, `tokenizer.json`, `kws_verifier.json` and
-`kws_verifier_stage1.json` in `%APPDATA%\poodpim\typhoon-asr\engine\`. Without them PoodPim
-runs Typhoon as before. The log says `keyword boosting: N entries` when the list is loaded.
+รายการดีแล้ว ให้คัดลอกไปที่ `%APPDATA%\poodpim\typhoon-keywords.txt` แล้วปิดเปิด PoodPim ใหม่
 
-Environment variables (for testing): `POODPIM_KEYWORDS=<file>` reads another list,
-`POODPIM_NO_KWS=1` turns boosting off, `POODPIM_TIMING=1` logs the time per utterance.
+ผลจากผู้ใช้คนหนึ่ง รายการ 215 คำ ประโยคใหม่ 20 ประโยค
+
+| | ไม่มี boosting | มี boosting |
+|---|---|---|
+| คำอังกฤษถูก | 14% | 79% |
+| CER | 38.4% | 10.2% |
+| ประโยคภาษาไทยล้วน | — | เหมือนเดิม |
+| เวลาต่อประโยค | ราว 0.1 วินาที | 0.1–0.3 วินาที |
+
+## ไฟล์ engine
+
+boosting รัน Typhoon ผ่าน [typhoon-asr engine](https://github.com/pongib/typhoon-asr-inference)
+(crate `typhoon-asr` 0.1.1)
+
+1. แปลงโมเดลด้วย `engine/tools/export_weights.py` ของ engine จากไฟล์ `typhoon_asr_edge_streaming.nemo`
+   (บน Windows ตั้ง `PYTHONUTF8=1` ก่อน)
+2. วางไฟล์เหล่านี้ใน `%APPDATA%\poodpim\typhoon-asr\engine\`
+   - `model.safetensors`
+   - `config.json` (ตั้ง `att_context_size` เป็น `[-1, -1]`)
+   - `vocab.json`, `tokenizer.json`
+   - `kws_verifier.json`, `kws_verifier_stage1.json`
+
+ถ้าไม่มีไฟล์เหล่านี้ PoodPim จะรัน Typhoon แบบเดิม ถ้าโหลดรายการได้ ใน log จะมีบรรทัด
+`keyword boosting: N entries`
+
+**ตัวแปร environment สำหรับทดสอบ**
+
+| ตัวแปร | ผล |
+|---|---|
+| `POODPIM_KEYWORDS=<ไฟล์>` | ใช้รายการคำจากไฟล์อื่น แทน `typhoon-keywords.txt` |
+| `POODPIM_NO_KWS=1` | ปิด boosting |
+| `POODPIM_TIMING=1` | บันทึกเวลาที่ใช้ต่อประโยคลง log |

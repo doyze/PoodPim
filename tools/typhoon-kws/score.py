@@ -1,14 +1,14 @@
-"""Score all your recordings (work/rec/NNN.wav + NNN.txt) with and without keyword boosting.
+"""วัดผลเสียงที่อัดไว้ทั้งหมด (work/rec/NNN.wav + NNN.txt) แบบไม่มีและมี keyword boosting
 
   python score.py [--poodpim EXE] [--keywords FILE] [--from N]
 
-Run it again after changing the keyword list. --from N scores only recordings N and later:
-keep some recordings you did not look at while editing the list, so the score is honest.
+รันใหม่ทุกครั้งที่แก้รายการคำ --from N = วัดเฉพาะเสียงที่ N เป็นต้นไป
+เก็บเสียงบางส่วนไว้ไม่ดูตอนแก้รายการ แล้ววัดด้วยส่วนนั้น ตัวเลขจะตรงความจริง
 
-  English words   the reference's English words found in the output (case-insensitive)
-  CER             character error rate, spaces and punctuation ignored
-  extra English   English words in the output that are not in the reference (false alarms)
-Then every sentence where boosting still misses a word, to fix the list from.
+  คำอังกฤษถูก   คำอังกฤษในประโยคที่พิมพ์ออกมาถูก (ไม่สนตัวพิมพ์เล็กใหญ่)
+  CER            อัตราตัวอักษรผิด ไม่นับช่องว่างและเครื่องหมาย
+  คำอังกฤษเกิน  คำอังกฤษที่โผล่มาทั้งที่ไม่ได้พูด
+แล้วแสดงประโยคที่ยังพลาด ไว้ใช้แก้รายการ
 """
 import argparse
 import os
@@ -62,16 +62,16 @@ def transcribe_all(exe, wavs, boost, keywords):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--poodpim", default=default_poodpim())
-    ap.add_argument("--keywords", help="keyword list to test instead of the app's typhoon-keywords.txt")
+    ap.add_argument("--keywords", help="รายการคำที่จะทดสอบ แทน typhoon-keywords.txt ของแอป")
     ap.add_argument("--from", dest="start", type=int, default=0)
     a = ap.parse_args()
     wavs = sorted(w for w in REC.glob("*.wav") if w.with_suffix(".txt").exists() and int(w.stem) >= a.start)
     if not wavs:
-        sys.exit(f"no recordings in {REC}: record some with recorder/server.py")
+        sys.exit(f"ยังไม่มีเสียงใน {REC} อัดก่อนด้วย recorder/server.py")
     refs = {w.stem: w.with_suffix(".txt").read_text(encoding="utf-8").strip() for w in wavs}
-    runs = {"no boosting": transcribe_all(a.poodpim, wavs, False, None), "boosting": transcribe_all(a.poodpim, wavs, True, a.keywords)}
+    runs = {"ไม่มี boosting": transcribe_all(a.poodpim, wavs, False, None), "มี boosting": transcribe_all(a.poodpim, wavs, True, a.keywords)}
 
-    print(f"{len(wavs)} recordings")
+    print(f"เสียง {len(wavs)} ประโยค")
     for name, hyp in runs.items():
         found = total = err = chars = extra = 0
         for k, ref in refs.items():
@@ -83,14 +83,14 @@ def main():
             err += e
             chars += n
             extra += sum(1 for w in WORD.findall(h) if norm(w) not in norm(ref))
-        print(f"  {name:12} English words {found}/{total} ({found / max(total, 1):.0%})   CER {err / max(chars, 1):.1%}   extra English {extra}")
+        print(f"  {name:14} คำอังกฤษถูก {found}/{total} ({found / max(total, 1):.0%})   CER {err / max(chars, 1):.1%}   คำอังกฤษเกิน {extra}")
 
-    print("\nstill missed with boosting (reference / without / with):")
+    print("\nประโยคที่ยังพลาดเมื่อมี boosting (ประโยคจริง / ไม่มี boosting / มี boosting):")
     for k, ref in refs.items():
-        h = runs["boosting"][k]
+        h = runs["มี boosting"][k]
         miss = [w for w in WORD.findall(ref) if norm(w) not in norm(h)]
         if miss:
-            print(f"  {k} {', '.join(miss)}\n      {ref}\n      {runs['no boosting'][k]}\n      {h}")
+            print(f"  {k} {', '.join(miss)}\n      {ref}\n      {runs['ไม่มี boosting'][k]}\n      {h}")
 
 
 if __name__ == "__main__":

@@ -1,16 +1,14 @@
-"""Find the English words you say most often, from your own AI chat history on this computer.
+"""หาคำอังกฤษที่คุณพูดบ่อย จากประวัติแชท AI ในเครื่องของคุณเอง
 
-  python chat_terms.py                       # Claude Code chats in ~/.claude/projects
-  python chat_terms.py --text export.txt     # also any text files (other AI chats, notes)
+  python chat_terms.py                       # แชท Claude Code ใน ~/.claude/projects
+  python chat_terms.py --text export.txt     # เพิ่มไฟล์ข้อความอื่น (แชท AI ตัวอื่น, โน้ต)
   python chat_terms.py --have work/keywords.txt --min 2
 
-Only your own messages that contain Thai are read: typed or dictated Thai with English terms
-mixed in, which is how you talk. Code blocks, paths, URLs, pasted text and tool output are
-skipped. A word counts once per message.
+อ่านเฉพาะข้อความที่คุณพิมพ์หรือพูดเอง และมีภาษาไทย (ไทยปนคำอังกฤษ = วิธีที่คุณพูดจริง)
+ข้ามโค้ด path ลิงก์ ข้อความที่วางมา และผลจากเครื่องมือ นับคำละครั้งต่อข้อความ
 
-Writes work/chat-terms.tsv (word, messages, already in --have list). Nothing leaves this
-computer and the work/ folder is not tracked by git: the list comes from private chats, so
-read it before you share it.
+ผลอยู่ที่ work/chat-terms.tsv (คำ, จำนวนข้อความ, มีในรายการ --have แล้วหรือยัง)
+ไม่มีอะไรออกนอกเครื่อง และ git ไม่เก็บโฟลเดอร์ work/ รายการมาจากแชทส่วนตัว อ่านทวนก่อนแชร์
 """
 import argparse
 import collections
@@ -72,10 +70,10 @@ def text_messages(path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--claude", default=str(Path.home() / ".claude" / "projects"), help="Claude Code projects folder ('' to skip)")
-    ap.add_argument("--text", action="append", default=[], help="text file with more of your messages")
-    ap.add_argument("--have", help="a keyword list (`English = ไทย | ไทย`) to mark words you already have")
-    ap.add_argument("--min", type=int, default=2, help="keep words seen in at least this many messages")
+    ap.add_argument("--claude", default=str(Path.home() / ".claude" / "projects"), help="โฟลเดอร์ projects ของ Claude Code ('' = ไม่อ่าน)")
+    ap.add_argument("--text", action="append", default=[], help="ไฟล์ข้อความแชทอื่น ๆ ของคุณ (แยกข้อความด้วยบรรทัดว่าง)")
+    ap.add_argument("--have", help="รายการคำที่มีอยู่แล้ว (`English = ไทย | ไทย`) ไว้ติดป้ายว่ามีแล้ว")
+    ap.add_argument("--min", type=int, default=2, help="เก็บเฉพาะคำที่อยู่ในอย่างน้อยกี่ข้อความ")
     ap.add_argument("--out", default=str(HERE / "work" / "chat-terms.tsv"))
     a = ap.parse_args()
 
@@ -107,7 +105,8 @@ def main():
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("word\tmessages\thave\n" + "".join(f"{w}\t{c}\t{'yes' if h else ''}\n" for w, c, h in rows), encoding="utf-8")
-    print(f"{n} messages, {len(rows)} words seen in {a.min}+ messages ({sum(1 for r in rows if not r[2])} not in your list) -> {out}")
+    print(f"อ่าน {n} ข้อความ เจอ {len(rows)} คำที่ใช้ตั้งแต่ {a.min} ข้อความขึ้นไป (ยังไม่อยู่ในรายการ {sum(1 for r in rows if not r[2])} คำ) -> {out}")
+    print("คำที่ใช้บ่อยและยังไม่อยู่ในรายการ (คำ:จำนวนข้อความ):")
     print(", ".join(f"{w}:{c}" for w, c, h in rows[:60] if not h))
 
 

@@ -1,14 +1,14 @@
-"""Record your own test sentences and see what PoodPim's Typhoon writes, with and without keyword boosting.
+"""อัดประโยคทดสอบด้วยเสียงของคุณ แล้วดูว่า Typhoon ใน PoodPim พิมพ์อะไร ทั้งแบบไม่มีและมี keyword boosting
 
-  python recorder/server.py [--poodpim EXE] [--keywords FILE]      then open http://127.0.0.1:8765
+  python recorder/server.py [--poodpim EXE] [--keywords FILE]      แล้วเปิด http://127.0.0.1:8765
 
-Space records / stops (and tests), arrow keys move between sentences, a sentence is edited by
-clicking it. Recordings go to work/rec/NNN.wav (+ NNN.txt, the sentence), results to
-work/rec/results.json. Listens on 127.0.0.1 only; nothing leaves this computer.
+Space = อัด / หยุด (แล้วทดสอบให้เลย) ลูกศร = เลื่อนประโยค คลิกที่ประโยคเพื่อแก้
+เสียงเก็บที่ work/rec/NNN.wav (+ NNN.txt = ประโยค) ผลเก็บที่ work/rec/results.json
+เปิดเฉพาะ 127.0.0.1 ไม่มีอะไรออกนอกเครื่อง
 
-The sentences start from sentences.example.json; write your own, with the terms you say.
---keywords tests another list than the app's (POODPIM_KEYWORDS); the app must use the Typhoon
-model with the engine files in place (see ../README.md).
+ประโยคเริ่มจาก sentences.example.json ให้เขียนเองโดยใส่คำที่คุณใช้
+--keywords = ทดสอบรายการอื่นแทนของแอป (POODPIM_KEYWORDS) แอปต้องใช้โมเดล Typhoon
+และมีไฟล์ engine แล้ว (ดู ../README.md)
 """
 import argparse
 import json
@@ -55,7 +55,7 @@ def transcribe(wav, boost):
         env["POODPIM_NO_KWS"] = "1"
     out = subprocess.run([ARGS.poodpim, "transcribe", str(wav), "--no-vocabulary"], capture_output=True, env=env, timeout=180)
     rows = [l.split("\t") for l in out.stdout.decode("utf-8", "replace").splitlines()]
-    return next((r[-1] for r in rows if len(r) >= 5), "") or "error: " + out.stderr.decode("utf-8", "replace")[-300:]
+    return next((r[-1] for r in rows if len(r) >= 5), "") or "ผิดพลาด: " + out.stderr.decode("utf-8", "replace")[-300:]
 
 
 class H(BaseHTTPRequestHandler):
@@ -113,14 +113,14 @@ class H(BaseHTTPRequestHandler):
 def main():
     global ARGS
     ap = argparse.ArgumentParser()
-    ap.add_argument("--poodpim", default=default_poodpim(), help="poodpim executable")
-    ap.add_argument("--keywords", help="keyword list to test instead of the app's typhoon-keywords.txt")
+    ap.add_argument("--poodpim", default=default_poodpim(), help="ไฟล์ poodpim ที่จะใช้ถอดเสียง")
+    ap.add_argument("--keywords", help="รายการคำที่จะทดสอบ แทน typhoon-keywords.txt ของแอป")
     ap.add_argument("--port", type=int, default=8765)
     ARGS = ap.parse_args()
     REC.mkdir(parents=True, exist_ok=True)
     if not SENTENCES.exists():
         shutil.copy(HERE / "sentences.example.json", SENTENCES)
-    print(f"poodpim: {ARGS.poodpim}\nhttp://127.0.0.1:{ARGS.port}")
+    print(f"ใช้ poodpim: {ARGS.poodpim}\nเปิดหน้าอัดเสียงที่ http://127.0.0.1:{ARGS.port}  (Ctrl+C = ปิด)")
     ThreadingHTTPServer(("127.0.0.1", ARGS.port), H).serve_forever()
 
 
