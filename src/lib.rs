@@ -22,6 +22,8 @@ pub mod filejob;
 #[cfg(feature = "desktop")]
 pub mod inserter;
 #[cfg(feature = "desktop")]
+pub mod kws;
+#[cfg(feature = "desktop")]
 pub mod overlay;
 #[cfg(feature = "desktop")]
 pub mod platform;

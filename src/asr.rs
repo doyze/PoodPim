@@ -244,6 +244,10 @@ pub struct OpenThaiAsr {
     beam_blank_bias: f32,
     /// Silence between two tokens, in 80 ms frames, that becomes a space (0 = off).
     pause_frames: u32,
+    /// Typhoon with keyword boosting (`crate::kws`): when present it transcribes instead of the
+    /// ONNX sessions above.
+    #[cfg(feature = "desktop")]
+    booster: Option<crate::kws::Booster>,
 }
 
 impl OpenThaiAsr {
@@ -319,7 +323,31 @@ impl OpenThaiAsr {
         let bonus = envf("POODPIM_BONUS", 2.0);
         let beam_blank_bias = envf("POODPIM_BEAM_BLANK_BIAS", -0.5);
         let pause_frames = env_n("POODPIM_PAUSE_FRAMES", PAUSE_FRAMES as usize) as u32;
-        let mut asr = Self { _env: env, kind, spec, encoder, decoder, tokens, blank, stride, beam, bonus, beam_blank_bias, pause_frames };
+        #[cfg(feature = "desktop")]
+        let booster = if kind == ModelKind::Typhoon {
+            crate::kws::Booster::load(dir).unwrap_or_else(|e| {
+                eprintln!("keyword boosting off: {e:#}");
+                None
+            })
+        } else {
+            None
+        };
+        let mut asr = Self {
+            _env: env,
+            kind,
+            spec,
+            encoder,
+            decoder,
+            tokens,
+            blank,
+            stride,
+            beam,
+            bonus,
+            beam_blank_bias,
+            pause_frames,
+            #[cfg(feature = "desktop")]
+            booster,
+        };
         // ONNX Runtime is slow on its first runs (allocations, kernel set-up); warm it up
         // so the first real dictation is fast.
         let noise: Vec<f32> = (0..SAMPLE_RATE as usize * 3).map(|i| ((i * 7919 % 1000) as f32 / 1000.0 - 0.5) * 0.01).collect();
@@ -334,6 +362,10 @@ impl OpenThaiAsr {
     pub fn transcribe(&mut self, audio: &[f32], mixed_english: bool, vocabulary: &Hotwords) -> Result<String> {
         if audio.len() < (SAMPLE_RATE as usize) / 5 {
             return Ok(String::new());
+        }
+        #[cfg(feature = "desktop")]
+        if let Some(b) = &self.booster {
+            return b.transcribe(audio);
         }
         let t_start = std::time::Instant::now();
         let spec = self.spec;
