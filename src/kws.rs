@@ -7,15 +7,21 @@
 //! its verified keyword pipeline and the list in `typhoon-keywords.txt` (next to the
 //! vocabulary file): one entry per line, `English = ไทย | ไทย` (how it is written = how it is
 //! said). An entry is written only where the verifier finds it in the audio.
+//!
+//! For testing (tools/typhoon-kws): `POODPIM_KEYWORDS=<file>` reads another list,
+//! `POODPIM_NO_KWS=1` turns boosting off.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 use typhoon_asr::{Boost, Entry, Head, Model};
 
-/// The keyword list (`English = ไทย | ไทย` per line).
+/// The keyword list (`English = ไทย | ไทย` per line); `POODPIM_KEYWORDS` overrides it.
 pub fn keywords_file() -> PathBuf {
-    crate::model::app_dir(dirs::config_dir()).join("typhoon-keywords.txt")
+    match std::env::var_os("POODPIM_KEYWORDS") {
+        Some(p) => PathBuf::from(p),
+        None => crate::model::app_dir(dirs::config_dir()).join("typhoon-keywords.txt"),
+    }
 }
 
 pub struct Booster {
@@ -29,7 +35,7 @@ impl Booster {
     /// `None` when `<model_dir>/engine/` has no engine model.
     pub fn load(model_dir: &Path) -> Result<Option<Self>> {
         let dir = model_dir.join("engine");
-        if !dir.join("model.safetensors").is_file() {
+        if std::env::var_os("POODPIM_NO_KWS").is_some() || !dir.join("model.safetensors").is_file() {
             return Ok(None);
         }
         let t = std::time::Instant::now();
